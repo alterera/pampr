@@ -1,11 +1,11 @@
 // PM2 process for the Pampr API (NestJS) on the VPS.
-// Started/reloaded by deploy/remote-deploy.sh; secrets live in /var/www/pampr/api/shared/.env
-// (linked into each release as .env, which ConfigModule loads).
+// Started/reloaded by deploy/remote-deploy.sh; secrets live in /var/www/pampr/api/.env
+// (ConfigModule loads it from the working directory).
 module.exports = {
   apps: [
     {
       name: 'pampr-api',
-      cwd: '/var/www/pampr/api/current',
+      cwd: '/var/www/pampr/api',
       script: 'dist/main.js',
       // ONE instance: without Upstash Redis the chat/unlock locks are in-process.
       // Add UPSTASH_REDIS_REST_URL/TOKEN before scaling to more instances.

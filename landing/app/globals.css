@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-sans);
+}
+
+@layer base {
+  html {
+    @apply font-sans;
+  }
+}

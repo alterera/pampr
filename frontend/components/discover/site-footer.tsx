@@ -1,14 +1,14 @@
 import { AtSign, Camera, Send } from 'lucide-react';
-import Link from 'next/link';
+import { siteHref } from '@/lib/site';
 
 // A constant on purpose: Next 16 forbids `new Date()` while prerendering static pages.
 const COPYRIGHT_YEAR = 2026;
 
 const LINKS = [
-  { href: '/about', label: 'About' },
-  { href: '/terms', label: 'Terms' },
-  { href: '/privacy', label: 'Privacy' },
-  { href: '/contact', label: 'Contact / Grievance' },
+  { href: siteHref('/about'), label: 'About' },
+  { href: siteHref('/terms'), label: 'Terms' },
+  { href: siteHref('/privacy'), label: 'Privacy' },
+  { href: siteHref('/contact'), label: 'Contact / Grievance' },
 ];
 
 // Social handles are placeholders until the founder creates the accounts.
@@ -35,9 +35,9 @@ export function SiteFooter() {
         </div>
         <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-2 text-sm sm:flex sm:gap-6">
           {LINKS.map((l) => (
-            <Link key={l.href} href={l.href} className="text-zinc-300 hover:text-white">
+            <a key={l.href} href={l.href} className="text-zinc-300 hover:text-white">
               {l.label}
-            </Link>
+            </a>
           ))}
         </nav>
       </div>

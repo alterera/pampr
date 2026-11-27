@@ -24,7 +24,7 @@ export function AppShell({ children, fullBleed = false }: { children: ReactNode;
     <div className="flex min-h-full flex-col">
       <header className="sticky top-0 z-40 border-b border-white/5 bg-zinc-950/80 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
-          <Link href="/discover" className="bg-gradient-to-r from-rose-400 to-fuchsia-400 bg-clip-text text-xl font-extrabold tracking-tight text-transparent">
+          <Link href="/" className="bg-gradient-to-r from-rose-400 to-fuchsia-400 bg-clip-text text-xl font-extrabold tracking-tight text-transparent">
             pampr
           </Link>
           <div className="flex items-center gap-2">

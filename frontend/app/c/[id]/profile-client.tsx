@@ -86,7 +86,7 @@ function Profile() {
 
   return (
     <div className="flex flex-col gap-6">
-      <Link href="/discover" className="flex w-fit items-center gap-1 text-sm text-zinc-400 hover:text-white">
+      <Link href="/" className="flex w-fit items-center gap-1 text-sm text-zinc-400 hover:text-white">
         <ArrowLeft className="size-4" /> Discover
       </Link>
 

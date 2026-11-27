@@ -69,7 +69,7 @@ function Confirm() {
         </>
       )}
       {s.status === 'error' && <p className="text-sm text-red-300">{s.message}</p>}
-      <Link href="/discover" className="mt-2 rounded-full bg-gradient-to-r from-rose-500 to-fuchsia-500 px-6 py-2.5 text-sm font-semibold text-white">
+      <Link href="/" className="mt-2 rounded-full bg-gradient-to-r from-rose-500 to-fuchsia-500 px-6 py-2.5 text-sm font-semibold text-white">
         Back to Discover
       </Link>
     </div>

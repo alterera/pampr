@@ -14,8 +14,11 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  // app.localhost = local dashboard domain (see proxy.ts)
-  allowedDevOrigins: ['192.168.0.100', 'app.localhost'],
+  // Old links: Discover is now the home page.
+  async redirects() {
+    return [{ source: '/discover', destination: '/', permanent: true }];
+  },
+  allowedDevOrigins: ['192.168.0.100'],
 };
 
 export default nextConfig;

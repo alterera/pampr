@@ -1,7 +1,7 @@
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { SiteFooter } from './discover/site-footer';
+import { SiteFooter } from './site-footer';
 
 /** Simple public page for footer links (About / Terms / Privacy / Contact). No sign-in needed. */
 export function InfoPage({ title, children }: { title: string; children: ReactNode }) {

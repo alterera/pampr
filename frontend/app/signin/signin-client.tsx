@@ -18,7 +18,7 @@ export function SignInClient() {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!loading && session) router.replace('/discover');
+    if (!loading && session) router.replace('/');
   }, [loading, session, router]);
 
   async function submit(e: FormEvent) {
