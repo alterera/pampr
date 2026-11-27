@@ -6,6 +6,26 @@ set -euo pipefail
 
 APP_DIR=/var/www/pampr/api
 HEALTH_URL=http://127.0.0.1:3001/health
+
+# Non-interactive SSH skips ~/.bashrc, so Node installed via nvm/fnm/volta is not on PATH.
+export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
+export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+if [ -s "$NVM_DIR/nvm.sh" ]; then
+  set +u; . "$NVM_DIR/nvm.sh"; nvm use --silent default >/dev/null 2>&1 || true; set -u
+fi
+# Fallback when nvm has no "default" alias: use the newest installed version.
+if ! command -v node >/dev/null 2>&1 && [ -d "$NVM_DIR/versions/node" ]; then
+  NODE_BIN="$(ls -1d "$NVM_DIR"/versions/node/*/bin 2>/dev/null | sort -V | tail -n 1)"
+  [ -n "$NODE_BIN" ] && export PATH="$NODE_BIN:$PATH"
+fi
+[ -d "$HOME/.local/share/fnm" ] && export PATH="$HOME/.local/share/fnm:$PATH" && eval "$(fnm env 2>/dev/null)" || true
+[ -d "$HOME/.volta/bin" ] && export PATH="$HOME/.volta/bin:$PATH"
+
+for cmd in node npm pm2 curl; do
+  command -v "$cmd" >/dev/null 2>&1 || { echo "❌ '$cmd' not found on the VPS for user $(whoami). PATH=$PATH"; exit 1; }
+done
+echo "Using node $(node -v), npm $(npm -v), pm2 $(pm2 -v)"
+
 cd "$APP_DIR"
 
 if [ ! -f .env ]; then
