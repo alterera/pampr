@@ -1,0 +1,34 @@
+# Root of the pampr monorepo (backend/ and frontend/ keep their own .gitignore too)
+
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+**/.env.local
+
+# Personal Claude Code settings
+.claude/settings.local.json
+**/.claude/settings.local.json
+
+# Dependencies / build output
+node_modules/
+dist/
+.next/
+out/
+*.tsbuildinfo
+
+# Logs / OS / editors
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Vercel CLI link
+.vercel
+
+# Extra
+DEPLOYMENT.md
+PAMPR_BUILD_STATUS.md
+PAMPR_NEXT_CHANGES_PLAN.md
+PAMPR_PROJECT_VISION.md

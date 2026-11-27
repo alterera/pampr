@@ -1,0 +1,12 @@
+import { Module } from '@nestjs/common';
+import { WalletModule } from '../wallet/wallet.module.js';
+import { AdminController } from './admin.controller.js';
+import { AdminService } from './admin.service.js';
+
+@Module({
+  imports: [WalletModule],
+  controllers: [AdminController],
+  providers: [AdminService],
+  exports: [AdminService],
+})
+export class AdminModule {}

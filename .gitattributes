@@ -1,0 +1,2 @@
+# Deploy scripts run with bash on Linux: always LF line endings.
+*.sh text eol=lf

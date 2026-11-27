@@ -1,0 +1,233 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum PostVisibility {
+  FREE
+  SOFT_LOCKED
+  HARD_LOCKED
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+
+enum LedgerType {
+  PURCHASE
+  BONUS
+  MESSAGE_SPEND
+  POST_UNLOCK
+  REFUND
+  ADMIN_ADJUST
+}
+
+enum PaymentStatus {
+  CREATED
+  PAID
+  FAILED
+}
+
+enum MessageRole {
+  USER
+  COMPANION
+  SYSTEM
+}
+
+// Mirrors the Supabase auth user (id = auth.users.id)
+model User {
+  id            String   @id @db.Uuid
+  email         String   @unique
+  role          Role     @default(USER)
+  creditBalance Int      @default(0) // cache; ledger is source of truth
+  ageConfirmedAt DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  ledger       CreditLedger[]
+  unlocks      PostUnlock[]
+  chatSessions ChatSession[]
+  orders       PaymentOrder[]
+
+  @@map("users")
+}
+
+model Companion {
+  id              String   @id @default(uuid()) @db.Uuid
+  name            String
+  age             Int // CHECK (age >= 18) added in migration SQL
+  gender          String
+  city            String
+  languages       String[]
+  tags            String[]
+  bio             String
+  systemPrompt    String
+  profilePhotoUrl String
+  coverPhotoUrl   String
+  referenceSheetUrl String?
+  welcomeMessage  String
+  icebreakers     String[] // exactly 3
+  messageCost     Int      @default(1)
+  temperature     Float    @default(0.9)
+  topP            Float    @default(0.95)
+  maxTokens       Int      @default(400)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  posts        Post[]
+  chatSessions ChatSession[]
+  categories   CompanionCategory[]
+
+  @@map("companions")
+}
+
+// Data-driven Discover filters (admin-managed). Slug "creators" feeds the
+// "Chat with Pampr Creators" row on the homepage.
+model Category {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  companions CompanionCategory[]
+
+  @@map("categories")
+}
+
+model CompanionCategory {
+  companionId String @db.Uuid
+  categoryId  String @db.Uuid
+
+  companion Companion @relation(fields: [companionId], references: [id], onDelete: Cascade)
+  category  Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([companionId, categoryId])
+  @@index([categoryId])
+  @@map("companion_categories")
+}
+
+model Post {
+  id             String         @id @default(uuid()) @db.Uuid
+  companionId    String         @db.Uuid
+  mediaType      MediaType
+  caption        String         @default("")
+  visibility     PostVisibility
+  unlockPrice    Int            @default(0)
+  privateMediaPath String? // original, private bucket (locked posts)
+  publicMediaUrl   String? // free media or blurred thumbnail
+  createdAt      DateTime       @default(now())
+
+  companion Companion    @relation(fields: [companionId], references: [id], onDelete: Cascade)
+  unlocks   PostUnlock[]
+
+  @@index([companionId, createdAt])
+  @@map("posts")
+}
+
+model PostUnlock {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  postId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@map("post_unlocks")
+}
+
+// Append-only. Never UPDATE or DELETE rows.
+model CreditLedger {
+  id             String     @id @default(uuid()) @db.Uuid
+  userId         String     @db.Uuid
+  type           LedgerType
+  amount         Int // signed: + credit, - debit
+  balanceAfter   Int
+  idempotencyKey String     @unique
+  refType        String?
+  refId          String?
+  createdAt      DateTime   @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@map("credit_ledger")
+}
+
+model CreditPackage {
+  id           String  @id @default(uuid()) @db.Uuid
+  name         String  @unique
+  priceInr     Int // rupees
+  baseCredits  Int
+  bonusCredits Int
+  isActive     Boolean @default(true)
+  sortOrder    Int     @default(0)
+
+  orders PaymentOrder[]
+
+  @@map("credit_packages")
+}
+
+model PaymentOrder {
+  id                String        @id @default(uuid()) @db.Uuid
+  userId            String        @db.Uuid
+  packageId         String        @db.Uuid
+  provider          String        @default("cashfree")
+  providerOrderId   String        @unique
+  providerPaymentId String?       @unique
+  amountPaise       Int
+  credits           Int // total credits snapshot at order time
+  status            PaymentStatus @default(CREATED)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  user    User          @relation(fields: [userId], references: [id])
+  package CreditPackage @relation(fields: [packageId], references: [id])
+
+  @@map("payment_orders")
+}
+
+model ChatSession {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  companionId String   @db.Uuid
+  summary     String   @default("") // rolling memory summary
+  summarizedUpTo DateTime?
+  createdAt   DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companion Companion @relation(fields: [companionId], references: [id], onDelete: Cascade)
+  messages  Message[]
+
+  @@unique([userId, companionId])
+  @@map("chat_sessions")
+}
+
+model Message {
+  id        String      @id @default(uuid()) @db.Uuid
+  sessionId String      @db.Uuid
+  role      MessageRole
+  content   String
+  createdAt DateTime    @default(now())
+
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+  @@map("messages")
+}

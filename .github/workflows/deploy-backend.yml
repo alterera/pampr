@@ -1,0 +1,82 @@
+name: Deploy Backend
+
+# Monorepo: only backend changes deploy the API. The frontend is deployed by Vercel.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/deploy-backend.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Speed: restore the whole node_modules keyed on the lockfile; skip `npm ci` on a hit.
+      - name: Restore node_modules
+        id: deps
+        uses: actions/cache@v4
+        with:
+          path: backend/node_modules
+          key: backend-node24-${{ runner.os }}-${{ hashFiles('backend/package-lock.json') }}
+
+      - name: Install
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+        env:
+          # generate does not connect; prisma.config.ts just needs a value.
+          DIRECT_URL: postgresql://user:pass@localhost:5432/postgres
+
+      # Speed: lint and build run in parallel; the step fails if either fails.
+      - name: Lint + build
+        run: |
+          npm run lint > lint.log 2>&1 & LINT_PID=$!
+          npm run build
+          if ! wait $LINT_PID; then cat lint.log; exit 1; fi
+
+      # Runs before the new code goes live; a no-op (~2 s) when nothing is pending.
+      # Keep migrations additive so the running release keeps working.
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+
+      - name: Configure SSH
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      # Speed: one SSH connection streams the small release (dist + deploy scripts +
+      # package files, no node_modules) and runs the deploy script on the VPS.
+      - name: Upload and deploy
+        env:
+          SSH_HOST: ${{ secrets.VPS_HOST }}
+          SSH_USER: ${{ secrets.VPS_USER }}
+          SSH_PORT: ${{ secrets.VPS_PORT || '22' }}
+        run: |
+          REL=/var/www/pampr/api/releases/$(date +%Y%m%d%H%M%S)-${GITHUB_SHA::7}
+          tar -czf - dist deploy package.json package-lock.json \
+            | ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" -o BatchMode=yes "$SSH_USER@$SSH_HOST" \
+                "set -e; mkdir -p '$REL'; tar -xzf - -C '$REL'; bash '$REL/deploy/remote-deploy.sh' '$REL'"

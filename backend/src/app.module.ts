@@ -1,0 +1,38 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
+import { AdminModule } from './admin/admin.module.js';
+import { AiModule } from './ai/ai.module.js';
+import { AuthModule } from './auth/auth.module.js';
+import { ChatModule } from './chat/chat.module.js';
+import { EnvelopeInterceptor, ErrorFilter } from './common/response.js';
+import { validateEnv } from './config/env.js';
+import { HealthController } from './health.controller.js';
+import { PaymentsModule } from './payments/payments.module.js';
+import { PrismaModule } from './prisma/prisma.module.js';
+import { RedisModule } from './redis/redis.module.js';
+import { StorageModule } from './storage/storage.module.js';
+import { ContentModule } from './content/content.module.js';
+import { WalletModule } from './wallet/wallet.module.js';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env.local', '.env'], validate: validateEnv }),
+    PrismaModule,
+    RedisModule,
+    StorageModule,
+    AuthModule,
+    WalletModule,
+    AiModule,
+    ContentModule,
+    ChatModule,
+    PaymentsModule,
+    AdminModule,
+  ],
+  controllers: [HealthController],
+  providers: [
+    { provide: APP_INTERCEPTOR, useClass: EnvelopeInterceptor },
+    { provide: APP_FILTER, useClass: ErrorFilter },
+  ],
+})
+export class AppModule {}
