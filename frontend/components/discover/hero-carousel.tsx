@@ -1,22 +1,65 @@
 'use client';
 
-import { ArrowRight, Coins } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { useApp } from '@/components/providers';
 import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from '@/components/ui/carousel';
-import type { CompanionCard } from '@/lib/types';
+import { api as fetchApi } from '@/lib/api';
+import { inr } from '@/lib/plans';
+import type { SubscriptionPlan } from '@/lib/types';
 
 const AUTOPLAY_MS = 5500;
-const MAX_FEATURED = 5;
 
-/** Full-width hero: featured companions + one promo slide. Swipe, dots, gentle autoplay. */
-export function HeroCarousel({ companions }: { companions: CompanionCard[] }) {
-  const { openPurchase } = useApp();
+interface HeroSlide {
+  src: string;
+  /** CSS object-position: keeps the subject in frame when the wide image is cropped on phones. */
+  focus: string;
+  eyebrow: string;
+  title: string;
+  body: string;
+  cta: { label: string; href: string };
+}
+
+const SLIDES: HeroSlide[] = [
+  {
+    src: '/images/hero/hero-1.webp',
+    focus: '66% center',
+    eyebrow: 'Meet your companions',
+    title: 'Always there. Always yours.',
+    body: 'Chat with companions who remember you, any time of day.',
+    cta: { label: 'Explore companions', href: '#trending' },
+  },
+  {
+    src: '/images/hero/hero-2.webp',
+    focus: '60% center',
+    eyebrow: 'Premium',
+    title: 'Full Live Actions',
+    body: 'Live actions, 18+ images and videos are coming to Premium soon.',
+    cta: { label: 'Get Premium', href: '/pricing' },
+  },
+  {
+    src: '/images/hero/hero-1.webp',
+    focus: '66% center',
+    eyebrow: 'Premium',
+    title: 'Go Premium',
+    body: 'Unlimited messages and 100 tokens every month. Cancel anytime.',
+    cta: { label: 'See plans', href: '/pricing' },
+  },
+];
+
+/** Full-width image hero: three slides, swipe, dots, gentle autoplay. */
+export function HeroCarousel() {
   const [api, setApi] = useState<CarouselApi>();
   const [index, setIndex] = useState(0);
-  const featured = companions.slice(0, MAX_FEATURED);
-  const count = featured.length + 1;
+  const count = SLIDES.length;
+  const [fromPrice, setFromPrice] = useState<number | null>(null);
+
+  // "Plans from ₹X/month" uses live prices so the hero never shows a stale offer.
+  useEffect(() => {
+    fetchApi<SubscriptionPlan[]>('/subscriptions/plans')
+      .then((plans) => setFromPrice(plans.length ? Math.min(...plans.map((p) => p.perMonthInr)) : null))
+      .catch(() => setFromPrice(null));
+  }, []);
 
   useEffect(() => {
     if (!api) return;
@@ -41,64 +84,43 @@ export function HeroCarousel({ companions }: { companions: CompanionCard[] }) {
     };
   }, [api]);
 
-  const slide = 'relative h-[62svh] min-h-[380px] max-h-[620px] overflow-hidden sm:h-[440px] sm:rounded-3xl';
-
   return (
     <section aria-roledescription="carousel" aria-label="Featured" className="relative sm:mx-auto sm:max-w-5xl sm:px-4">
       <Carousel setApi={setApi} opts={{ loop: true }}>
         <CarouselContent className="-ml-0">
-          {featured.map((c, i) => (
-            <CarouselItem key={c.id} className="pl-0" aria-label={`${i + 1} of ${count}`}>
-              <div className={slide}>
-                {/* Square profile photo on phones, wide cover on larger screens: only one is downloaded. */}
-                <picture>
-                  {c.coverPhotoUrl && <source media="(min-width: 640px)" srcSet={c.coverPhotoUrl} />}
-                  <img
-                    src={c.profilePhotoUrl ?? c.coverPhotoUrl ?? ''}
-                    alt=""
-                    loading={i === 0 ? 'eager' : 'lazy'}
-                    fetchPriority={i === 0 ? 'high' : 'auto'}
-                    className="absolute inset-0 size-full bg-zinc-900 object-cover"
-                  />
-                </picture>
-                <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/30 to-transparent" />
-                <div className="absolute inset-x-0 bottom-0 flex flex-col gap-3 p-5 pb-10 sm:max-w-lg sm:p-8 sm:pb-12">
-                  <span className="w-fit rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider text-white backdrop-blur">Featured</span>
-                  <h2 className="text-3xl font-bold leading-tight text-white sm:text-4xl">
-                    {c.name}, {c.age}
-                  </h2>
-                  <p className="line-clamp-2 text-sm text-zinc-200 sm:text-base">{c.bio}</p>
+          {SLIDES.map((s, i) => (
+            <CarouselItem key={i} className="pl-0" aria-roledescription="slide" aria-label={`${i + 1} of ${count}`}>
+              <div className="relative h-[62svh] min-h-[380px] max-h-[620px] overflow-hidden sm:h-[440px] sm:rounded-3xl">
+                <img
+                  src={s.src}
+                  alt=""
+                  loading={i === 0 ? 'eager' : 'lazy'}
+                  fetchPriority={i === 0 ? 'high' : 'auto'}
+                  style={{ objectPosition: s.focus }}
+                  className="absolute inset-0 size-full bg-zinc-900 object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/30 to-transparent sm:bg-gradient-to-r sm:from-zinc-950/90 sm:via-zinc-950/30" />
+                <div className="absolute inset-x-0 bottom-0 flex flex-col gap-3 p-5 pb-10 sm:max-w-md sm:p-8 sm:pb-12">
+                  <span className="w-fit rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider text-white backdrop-blur">{s.eyebrow}</span>
+                  <h2 className="text-3xl font-bold leading-tight text-white sm:text-4xl">{s.title}</h2>
+                  <p className="text-sm text-zinc-200 sm:text-base">
+                    {i === SLIDES.length - 1 && fromPrice ? `Plans from ${inr(fromPrice)}/month. ${s.body}` : s.body}
+                  </p>
                   <Link
-                    href={`/c/${c.id}`}
+                    href={s.cta.href}
                     className="mt-1 flex w-fit items-center gap-2 rounded-full bg-gradient-to-r from-rose-500 to-fuchsia-500 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-rose-500/20 transition hover:brightness-110"
                   >
-                    Meet {c.name} <ArrowRight className="size-4" />
+                    {s.cta.label} <ArrowRight className="size-4" />
                   </Link>
                 </div>
               </div>
             </CarouselItem>
           ))}
-          <CarouselItem className="pl-0" aria-label={`${count} of ${count}`}>
-            <div className={`${slide} flex items-end bg-gradient-to-br from-rose-600 via-fuchsia-700 to-indigo-900`}>
-              <div className="absolute -right-16 -top-16 size-72 rounded-full bg-white/10 blur-3xl" />
-              <div className="relative flex flex-col gap-3 p-5 pb-10 sm:max-w-lg sm:p-8 sm:pb-12">
-                <Coins className="size-10 text-amber-300" />
-                <h2 className="text-3xl font-bold leading-tight text-white sm:text-4xl">Credits that never expire</h2>
-                <p className="text-sm text-white/80 sm:text-base">1 credit per message, charged only after you get a reply. Packs start at ₹69. Pay with UPI.</p>
-                <button
-                  onClick={() => openPurchase()}
-                  className="mt-1 w-fit rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-100"
-                >
-                  See credit packs
-                </button>
-              </div>
-            </div>
-          </CarouselItem>
         </CarouselContent>
       </Carousel>
 
       <div className="absolute inset-x-0 bottom-4 flex justify-center gap-1.5" role="tablist" aria-label="Choose slide">
-        {Array.from({ length: count }, (_, i) => (
+        {SLIDES.map((_, i) => (
           <button
             key={i}
             role="tab"

@@ -57,7 +57,7 @@ function Discover() {
 
   return (
     <div className="flex flex-col gap-10 pb-2 sm:gap-14 sm:pt-6">
-      <HeroCarousel companions={companions} />
+      <HeroCarousel />
       <TrendingSection companions={companions} categories={categories} active={filter} onFilter={setFilter} />
       <CreatorsRow companions={creators} />
       <FaqSection />

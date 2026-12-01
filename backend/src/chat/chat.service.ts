@@ -9,6 +9,7 @@ import { toCompanionProfile } from '../content/dto.js';
 import type { Companion, Message } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LockService } from '../redis/lock.service.js';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 import { CRISIS_INSTRUCTION, isCrisisMessage, PLATFORM_GUARDRAILS } from './safety.js';
 import type { sendMessageSchema } from './schemas.js';
@@ -35,6 +36,7 @@ export class ChatService {
     private readonly ai: AiService,
     private readonly wallet: WalletService,
     private readonly locks: LockService,
+    private readonly subs: SubscriptionsService,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
@@ -76,8 +78,12 @@ export class ChatService {
       if (await this.prisma.creditLedger.findUnique({ where: { idempotencyKey } })) {
         throw new AppError('DUPLICATE_MESSAGE', 'This message was already sent.', HttpStatus.CONFLICT);
       }
-      const balance = await this.wallet.getBalance(userId);
-      if (balance < companion.messageCost) throw new InsufficientCreditsError(companion.messageCost, balance);
+      // Premium: unlimited text messages, so no balance check and no debit.
+      const premium = await this.subs.isPremium(userId);
+      if (!premium) {
+        const balance = await this.wallet.getBalance(userId);
+        if (balance < companion.messageCost) throw new InsufficientCreditsError(companion.messageCost, balance);
+      }
 
       const session = await this.prisma.chatSession.upsert({
         where: { userId_companionId: { userId, companionId } },
@@ -133,6 +139,10 @@ export class ChatService {
         const result = await this.prisma.$transaction(async (tx) => {
           await tx.message.create({ data: { sessionId: session.id, role: 'USER', content: input.content, createdAt: receivedAt } });
           const msg = await tx.message.create({ data: { sessionId: session.id, role: 'COMPANION', content: reply, createdAt: new Date() } });
+          if (premium) {
+            const { creditBalance } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { creditBalance: true } });
+            return { message: toMessageView(msg), balance: creditBalance, charged: 0 };
+          }
           const debit = await this.wallet.debit(
             { userId, amount: companion.messageCost, type: 'MESSAGE_SPEND', idempotencyKey, refType: 'message', refId: msg.id },
             tx,

@@ -28,7 +28,7 @@ export function TrendingSection({
   const twoRows = shown.length >= TWO_ROW_MIN;
 
   return (
-    <section aria-labelledby="trending-title" className="flex flex-col gap-4">
+    <section id="trending" aria-labelledby="trending-title" className="flex scroll-mt-20 flex-col gap-4">
       <div className="mx-auto w-full max-w-5xl px-4">
         <h2 id="trending-title" className="text-xl font-bold text-white sm:text-2xl">
           Explore Trending Characters

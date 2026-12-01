@@ -1,7 +1,7 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- media comes from Supabase Storage URLs */
 
-import { ArrowLeft, Coins, RotateCcw, Send } from 'lucide-react';
+import { ArrowLeft, Coins, Crown, RotateCcw, Send } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { use, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -66,7 +66,8 @@ function Chat() {
       const content = body.trim();
       if (!c || !content || sending) return;
       requireAge(async () => {
-        if ((me?.creditBalance ?? 0) < c.messageCost) {
+        // Premium = unlimited messages; the server makes the final call either way.
+        if (!me?.premium && (me?.creditBalance ?? 0) < c.messageCost) {
           openPurchase(`Each message costs ${c.messageCost} credit. Top up to keep chatting with ${c.name}.`);
           return;
         }
@@ -121,7 +122,7 @@ function Chat() {
         }
       });
     },
-    [c, sending, requireAge, me?.creditBalance, openPurchase, stream, setBalance, handleError],
+    [c, sending, requireAge, me?.creditBalance, me?.premium, openPurchase, stream, setBalance, handleError],
   );
 
   function retry(m: Msg) {
@@ -150,9 +151,15 @@ function Chat() {
           <p className="font-semibold text-white">{c.name}</p>
           <p className="text-xs text-emerald-400">{typing ? 'typing…' : 'Online'}</p>
         </div>
-        <span className="flex items-center gap-1 text-xs text-zinc-400">
-          <Coins className="size-3.5 text-amber-400" /> {c.messageCost} / message
-        </span>
+        {me?.premium ? (
+          <span className="flex items-center gap-1 text-xs font-medium text-amber-200">
+            <Crown className="size-3.5" /> Unlimited
+          </span>
+        ) : (
+          <span className="flex items-center gap-1 text-xs text-zinc-400">
+            <Coins className="size-3.5 text-amber-400" /> {c.messageCost} / message
+          </span>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4" aria-live="polite">

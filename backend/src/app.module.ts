@@ -11,6 +11,7 @@ import { HealthController } from './health.controller.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RedisModule } from './redis/redis.module.js';
+import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { ContentModule } from './content/content.module.js';
 import { WalletModule } from './wallet/wallet.module.js';
@@ -27,6 +28,7 @@ import { WalletModule } from './wallet/wallet.module.js';
     ContentModule,
     ChatModule,
     PaymentsModule,
+    SubscriptionsModule,
     AdminModule,
   ],
   controllers: [HealthController],

@@ -30,6 +30,25 @@ enum LedgerType {
   POST_UNLOCK
   REFUND
   ADMIN_ADJUST
+  SUBSCRIPTION_GRANT
+}
+
+enum SubscriptionStatus {
+  PENDING // created at the provider, mandate not yet authorised
+  ACTIVE
+  CANCELLED // user cancelled: access continues until currentPeriodEnd
+  EXPIRED
+}
+
+enum CouponType {
+  PERCENT
+  FLAT
+}
+
+enum RedemptionStatus {
+  RESERVED // held by a pending checkout until reservedUntil
+  REDEEMED
+  RELEASED
 }
 
 enum PaymentStatus {
@@ -58,6 +77,8 @@ model User {
   unlocks      PostUnlock[]
   chatSessions ChatSession[]
   orders       PaymentOrder[]
+  subscriptions Subscription[]
+  redemptions   CouponRedemption[]
 
   @@map("users")
 }
@@ -230,4 +251,101 @@ model Message {
 
   @@index([sessionId, createdAt])
   @@map("messages")
+}
+
+// Singleton (id = 1). basePriceInr is the 1-month price; longer plans are priced by admin.
+model BillingSettings {
+  id           Int      @id @default(1)
+  basePriceInr Int      @default(369)
+  updatedAt    DateTime @updatedAt
+
+  @@map("billing_settings")
+}
+
+// Exactly four rows (m1, m3, m6, m12), created by migration. Discount % is derived, never stored.
+model SubscriptionPlan {
+  id             String  @id @default(uuid()) @db.Uuid
+  code           String  @unique // m1 | m3 | m6 | m12
+  intervalMonths Int
+  priceInr       Int // charged per billing cycle; m1 always equals basePriceInr
+  monthlyCredits Int     @default(100)
+  badge          String?
+  isActive       Boolean @default(true)
+  sortOrder      Int     @default(0)
+  providerPlanId String? @unique // Cashfree plan_id, once created
+
+  subscriptions Subscription[]
+
+  @@map("subscription_plans")
+}
+
+model Subscription {
+  id                     String             @id @default(uuid()) @db.Uuid
+  userId                 String             @db.Uuid
+  planId                 String             @db.Uuid
+  provider               String // cashfree | manual
+  providerSubscriptionId String?            @unique
+  status                 SubscriptionStatus @default(PENDING)
+  // Price snapshot at checkout: later admin edits never change what this subscriber pays.
+  listPriceInr           Int
+  firstChargeInr         Int
+  renewalPriceInr        Int
+  couponId               String?            @db.Uuid
+  currentPeriodStart     DateTime?
+  currentPeriodEnd       DateTime?
+  cancelAtPeriodEnd      Boolean            @default(false)
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  user        User               @relation(fields: [userId], references: [id])
+  plan        SubscriptionPlan   @relation(fields: [planId], references: [id])
+  coupon      Coupon?            @relation(fields: [couponId], references: [id])
+  redemptions CouponRedemption[]
+
+  @@index([userId, status])
+  @@map("subscriptions")
+}
+
+model Coupon {
+  id                 String     @id @default(uuid()) @db.Uuid
+  code               String     @unique // stored uppercase
+  description        String     @default("")
+  type               CouponType
+  value              Int // percent (1-100) or rupees
+  maxDiscountInr     Int? // cap for PERCENT coupons
+  planCodes          String[] // plans this coupon applies to
+  startsAt           DateTime?
+  expiresAt          DateTime?
+  maxRedemptions     Int? // global cap
+  perUserLimit       Int        @default(1)
+  newSubscribersOnly Boolean    @default(true)
+  isActive           Boolean    @default(true)
+  createdById        String?    @db.Uuid
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  redemptions   CouponRedemption[]
+  subscriptions Subscription[]
+
+  @@map("coupons")
+}
+
+model CouponRedemption {
+  id             String           @id @default(uuid()) @db.Uuid
+  couponId       String           @db.Uuid
+  userId         String           @db.Uuid
+  subscriptionId String           @db.Uuid
+  status         RedemptionStatus @default(RESERVED)
+  discountInr    Int
+  reservedUntil  DateTime
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  coupon       Coupon       @relation(fields: [couponId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+  subscription Subscription @relation(fields: [subscriptionId], references: [id])
+
+  @@index([couponId, status])
+  @@index([userId, couponId])
+  @@map("coupon_redemptions")
 }

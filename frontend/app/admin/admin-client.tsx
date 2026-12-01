@@ -2,11 +2,12 @@
 /* eslint-disable @next/next/no-img-element -- media comes from Supabase Storage URLs */
 
 import { Coins, ImagePlus, Plus, Save, Trash2, Upload } from 'lucide-react';
-import { use, useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { use, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { browser } from 'react-dom';
 import { AppShell } from '@/components/app-shell';
 import { useApp } from '@/components/providers';
-import { ApiError } from '@/lib/api';
+import { BillingAdmin } from '@/components/admin/billing-admin';
+import { Card, errMsg, Field, ghost, input, primary } from '@/components/admin/ui';
 import type { AdminCategory, AdminCompanion, PostView, Visibility } from '@/lib/types';
 
 export function AdminClient() {
@@ -18,42 +19,12 @@ export function AdminClient() {
   );
 }
 
-const input = 'w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none placeholder:text-zinc-500 focus:border-rose-500';
-const btn = 'inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition disabled:opacity-40';
-const primary = `${btn} bg-gradient-to-r from-rose-500 to-fuchsia-500 text-white`;
-const ghost = `${btn} border border-white/15 text-zinc-200 hover:bg-white/10`;
-
-function Card({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
-  return (
-    <section className="rounded-3xl border border-white/10 bg-zinc-900 p-5">
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="font-semibold text-white">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
-  return (
-    <label className="flex flex-col gap-1">
-      <span className="text-xs font-medium text-zinc-400">{label}</span>
-      {children}
-      {hint && <span className="text-[11px] text-zinc-500">{hint}</span>}
-    </label>
-  );
-}
-
-function errMsg(e: unknown) {
-  return e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong';
-}
-
 function Admin() {
   const { me, call } = useApp();
   const [companions, setCompanions] = useState<AdminCompanion[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | 'new' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<'content' | 'billing'>('content');
 
   const load = useCallback(
     () =>
@@ -84,50 +55,69 @@ function Admin() {
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-bold text-white">Admin</h1>
-        <p className="text-sm text-zinc-400">Content engine: companions, posts and test credits.</p>
+        <p className="text-sm text-zinc-400">{tab === 'content' ? 'Content engine: companions, posts and test credits.' : 'Premium pricing, promo codes and subscriptions.'}</p>
       </div>
-      {error && <p className="rounded-xl bg-red-500/10 p-4 text-sm text-red-300">{error}</p>}
-
-      <GrantCredits defaultEmail={me.email} />
-
-      <Card
-        title="Companions"
-        action={
-          <button className={ghost} onClick={() => setSelectedId('new')}>
-            <Plus className="size-4" /> New
+      <div role="tablist" aria-label="Admin sections" className="flex w-fit gap-1 rounded-full border border-white/10 bg-white/5 p-1">
+        {(['content', 'billing'] as const).map((t) => (
+          <button
+            key={t}
+            role="tab"
+            aria-selected={tab === t}
+            onClick={() => setTab(t)}
+            className={`rounded-full px-4 py-1.5 text-sm font-semibold capitalize transition ${tab === t ? 'bg-white text-zinc-900' : 'text-zinc-300 hover:text-white'}`}
+          >
+            {t}
           </button>
-        }
-      >
-        <div className="flex flex-wrap gap-2">
-          {companions?.map((c) => (
-            <button
-              key={c.id}
-              onClick={() => setSelectedId(c.id)}
-              className={`flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-sm ${selectedId === c.id ? 'border-rose-500 bg-rose-500/10 text-white' : 'border-white/10 text-zinc-300 hover:bg-white/5'}`}
-            >
-              {c.profilePhotoUrl ? <img src={c.profilePhotoUrl} alt="" className="size-7 rounded-full object-cover" /> : <span className="size-7 rounded-full bg-zinc-700" />}
-              {c.name}
-              <span className="text-xs text-zinc-500">{c._count?.posts ?? 0} posts</span>
-              {!c.isActive && <span className="text-xs text-amber-400">hidden</span>}
-            </button>
-          ))}
-        </div>
-      </Card>
-
-      {selectedId === 'new' && (
-        <CompanionForm
-          key="new"
-          onSaved={async (c) => {
-            await load();
-            setSelectedId(c.id);
-          }}
-        />
-      )}
-      {selected && (
+        ))}
+      </div>
+      {tab === 'billing' ? (
+        <BillingAdmin />
+      ) : (
         <>
-          <PhotoUploader key={`photo-${selected.id}`} companion={selected} onSaved={load} />
-          <PostManager key={`posts-${selected.id}`} companion={selected} onChanged={load} />
-          <CompanionForm key={`form-${selected.id}`} existing={selected} onSaved={load} />
+          {error && <p className="rounded-xl bg-red-500/10 p-4 text-sm text-red-300">{error}</p>}
+
+          <GrantCredits defaultEmail={me.email} />
+
+          <Card
+            title="Companions"
+            action={
+              <button className={ghost} onClick={() => setSelectedId('new')}>
+                <Plus className="size-4" /> New
+              </button>
+            }
+          >
+            <div className="flex flex-wrap gap-2">
+              {companions?.map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => setSelectedId(c.id)}
+                  className={`flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-sm ${selectedId === c.id ? 'border-rose-500 bg-rose-500/10 text-white' : 'border-white/10 text-zinc-300 hover:bg-white/5'}`}
+                >
+                  {c.profilePhotoUrl ? <img src={c.profilePhotoUrl} alt="" className="size-7 rounded-full object-cover" /> : <span className="size-7 rounded-full bg-zinc-700" />}
+                  {c.name}
+                  <span className="text-xs text-zinc-500">{c._count?.posts ?? 0} posts</span>
+                  {!c.isActive && <span className="text-xs text-amber-400">hidden</span>}
+                </button>
+              ))}
+            </div>
+          </Card>
+
+          {selectedId === 'new' && (
+            <CompanionForm
+              key="new"
+              onSaved={async (c) => {
+                await load();
+                setSelectedId(c.id);
+              }}
+            />
+          )}
+          {selected && (
+            <>
+              <PhotoUploader key={`photo-${selected.id}`} companion={selected} onSaved={load} />
+              <PostManager key={`posts-${selected.id}`} companion={selected} onChanged={load} />
+              <CompanionForm key={`form-${selected.id}`} existing={selected} onSaved={load} />
+            </>
+          )}
         </>
       )}
     </div>
