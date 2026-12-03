@@ -18,6 +18,8 @@ export const companionCreateSchema = z.object({
   temperature: z.number().min(0).max(2).default(0.9),
   topP: z.number().gt(0).max(1).default(0.95),
   maxTokens: z.number().int().min(32).max(4096).default(400),
+  /** NanoGPT chat model override; null/empty = the admin default (AI settings), then env LLM_MODEL. */
+  llmModel: z.string().trim().max(200).nullable().optional(),
   isActive: z.boolean().default(true),
   /** Replaces the companion's categories when present. */
   categoryIds: z.array(z.string().uuid()).max(20).optional(),
@@ -61,7 +63,8 @@ export const postUpdateSchema = z.object({
   unlockPrice: z.number().int().min(1).max(10_000).optional(),
 });
 
-export const photoKindSchema = z.enum(['profile', 'cover']);
+/** reference = character sheet NanoGPT uses to keep generated media on-model (not cropped). */
+export const photoKindSchema = z.enum(['profile', 'cover', 'reference']);
 
 export const grantCreditsSchema = z.object({
   email: z.string().trim().toLowerCase().email(),

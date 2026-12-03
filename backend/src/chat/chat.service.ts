@@ -2,15 +2,19 @@ import { HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import type { z } from 'zod';
+import { AiSettingsService } from '../ai/ai-settings.service.js';
 import { AiService, type ChatMessage } from '../ai/ai.service.js';
 import { AppError, BusyError, InsufficientCreditsError } from '../common/errors.js';
 import type { Env } from '../config/env.js';
 import { toCompanionProfile } from '../content/dto.js';
-import type { Companion, Message } from '../generated/prisma/client.js';
+import type { Companion, CompanionMedia, Message } from '../generated/prisma/client.js';
+import type { toChatMediaView } from '../media/media.dto.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LockService } from '../redis/lock.service.js';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
+import { ChatMediaService, type MediaCatalog } from './chat-media.service.js';
+import { MediaTagFilter } from './media-tag.js';
 import { CRISIS_INSTRUCTION, isCrisisMessage, PLATFORM_GUARDRAILS } from './safety.js';
 import type { sendMessageSchema } from './schemas.js';
 
@@ -22,8 +26,8 @@ const HISTORY_PAGE = 50;
 /** One message in flight per user; generous so a slow model never loses the lock mid-stream. */
 const LOCK_TTL_MS = 120_000;
 
-export function toMessageView(m: Message) {
-  return { id: m.id, role: m.role, content: m.content, createdAt: m.createdAt };
+export function toMessageView(m: Message, media: ReturnType<typeof toChatMediaView> | null = null) {
+  return { id: m.id, role: m.role, content: m.content, createdAt: m.createdAt, media };
 }
 
 @Injectable()
@@ -38,6 +42,8 @@ export class ChatService {
     private readonly locks: LockService,
     private readonly subs: SubscriptionsService,
     private readonly config: ConfigService<Env, true>,
+    private readonly aiSettings: AiSettingsService,
+    private readonly chatMedia: ChatMediaService,
   ) {}
 
   async getChat(userId: string, companionId: string) {
@@ -48,12 +54,19 @@ export class ChatService {
           where: { sessionId: session.id, role: { in: ['USER', 'COMPANION'] } },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: HISTORY_PAGE,
+          include: { media: true },
         })
       : [];
+    const views = await this.chatMedia.views(
+      userId,
+      rows.flatMap((r) => (r.media ? [r.media] : [])),
+    );
+    const [balance, mediaAllowance] = await Promise.all([this.wallet.getBalance(userId), this.chatMedia.allowance(userId)]);
     return {
       companion: toCompanionProfile(companion),
-      messages: rows.reverse().map(toMessageView),
-      balance: await this.wallet.getBalance(userId),
+      messages: rows.reverse().map((r) => toMessageView(r, r.mediaId ? (views.get(r.mediaId) ?? null) : null)),
+      balance,
+      mediaAllowance,
     };
   }
 
@@ -90,7 +103,9 @@ export class ChatService {
         create: { userId, companionId },
         update: {},
       });
-      const context = await this.buildContext(companion, session, input.content);
+      const catalog = await this.chatMedia.catalogFor(companionId, session.id, input.content);
+      const context = await this.buildContext(companion, session, input.content, catalog);
+      const model = await this.aiSettings.chatModelFor(companion);
 
       // ---- From here on we are streaming: errors become SSE events. ----
       const abort = new AbortController();
@@ -109,18 +124,25 @@ export class ChatService {
 
       send('typing', {});
       let reply = '';
+      // Media tags ([[SEND:m1]]) are removed from the stream before the user sees them.
+      const tags = new MediaTagFilter();
+      const emit = (text: string) => {
+        if (!text) return;
+        reply += text;
+        send('token', { t: text });
+      };
       try {
         const it = this.ai
-          .stream(context, { temperature: companion.temperature, topP: companion.topP, maxTokens: companion.maxTokens, signal: abort.signal })
+          .stream(context, { model, temperature: companion.temperature, topP: companion.topP, maxTokens: companion.maxTokens, signal: abort.signal })
           [Symbol.asyncIterator]();
         // The LLM request starts immediately; the first token is held back until the
         // simulated typing delay has passed (immersion, vision §3).
         const [, first] = await Promise.all([sleep(this.typingDelay()), it.next()]);
         for (let r = first; !r.done; r = await it.next()) {
           if (abort.signal.aborted) break;
-          reply += r.value;
-          send('token', { t: r.value });
+          emit(tags.push(r.value));
         }
+        emit(tags.end());
       } catch (e) {
         if (abort.signal.aborted) return; // client left: no charge, nothing saved
         this.logger.warn(`LLM failed for companion ${companionId}: ${errorDetail(e)}`);
@@ -130,7 +152,9 @@ export class ChatService {
 
       if (abort.signal.aborted) return;
       reply = reply.trim();
-      if (!reply) {
+      // Only items from this reply's catalog can be attached: the model can't pick arbitrary media.
+      const media: CompanionMedia | null = tags.codes.map((c) => catalog?.byCode.get(c)).find((m) => m !== undefined) ?? null;
+      if (!reply && !media) {
         send('error', errorPayload(null, 'AI_UNAVAILABLE'));
         return;
       }
@@ -138,16 +162,17 @@ export class ChatService {
       try {
         const result = await this.prisma.$transaction(async (tx) => {
           await tx.message.create({ data: { sessionId: session.id, role: 'USER', content: input.content, createdAt: receivedAt } });
-          const msg = await tx.message.create({ data: { sessionId: session.id, role: 'COMPANION', content: reply, createdAt: new Date() } });
+          const msg = await tx.message.create({ data: { sessionId: session.id, role: 'COMPANION', content: reply, mediaId: media?.id ?? null, createdAt: new Date() } });
+          const view = toMessageView(msg, media ? (await this.chatMedia.views(userId, [media])).get(media.id)! : null);
           if (premium) {
             const { creditBalance } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { creditBalance: true } });
-            return { message: toMessageView(msg), balance: creditBalance, charged: 0 };
+            return { message: view, balance: creditBalance, charged: 0 };
           }
           const debit = await this.wallet.debit(
             { userId, amount: companion.messageCost, type: 'MESSAGE_SPEND', idempotencyKey, refType: 'message', refId: msg.id },
             tx,
           );
-          return { message: toMessageView(msg), balance: debit.balance, charged: companion.messageCost };
+          return { message: view, balance: debit.balance, charged: companion.messageCost };
         });
         send('done', result);
         void this.maybeSummarize(session.id);
@@ -161,7 +186,12 @@ export class ChatService {
     }
   }
 
-  private async buildContext(companion: Companion, session: { id: string; summary: string; summarizedUpTo: Date | null }, content: string): Promise<ChatMessage[]> {
+  private async buildContext(
+    companion: Companion,
+    session: { id: string; summary: string; summarizedUpTo: Date | null },
+    content: string,
+    catalog: MediaCatalog | null,
+  ): Promise<ChatMessage[]> {
     const recent = await this.prisma.message.findMany({
       where: {
         sessionId: session.id,
@@ -170,17 +200,24 @@ export class ChatService {
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: CONTEXT_MESSAGES,
+      include: { media: { select: { type: true, caption: true } } },
     });
     recent.reverse();
 
     let system = `${PLATFORM_GUARDRAILS}\n\n--- Your character ---\n${companion.systemPrompt}`;
     if (session.summary) system += `\n\n--- What you remember from earlier chats with this user ---\n${session.summary}`;
-    if (isCrisisMessage(content)) system += `\n\n${CRISIS_INSTRUCTION}`;
+    const crisis = isCrisisMessage(content);
+    if (crisis) system += `\n\n${CRISIS_INSTRUCTION}`;
+    else if (catalog) system += `\n\n${catalog.instructions}`;
 
     const messages: ChatMessage[] = [{ role: 'system', content: system }];
     // The user saw the welcome message as the conversation opener.
     if (!session.summary && recent.length < CONTEXT_MESSAGES) messages.push({ role: 'assistant', content: companion.welcomeMessage });
-    for (const m of recent) messages.push({ role: m.role === 'USER' ? 'user' : 'assistant', content: m.content });
+    for (const m of recent) {
+      // The model remembers what it already sent (it never sees the files themselves).
+      const note = m.media ? ` [sent a ${m.media.type === 'VIDEO' ? 'video' : 'photo'}: ${m.media.caption || 'untitled'}]` : '';
+      messages.push({ role: m.role === 'USER' ? 'user' : 'assistant', content: `${m.content}${note}`.trim() });
+    }
     messages.push({ role: 'user', content });
     return messages;
   }
@@ -207,7 +244,7 @@ export class ChatService {
           },
           { role: 'user', content: `Existing memory:\n${session.summary || '(none)'}\n\nNew conversation:\n${transcript}` },
         ],
-        { model: this.ai.summaryModel, temperature: 0.3, maxTokens: 400 },
+        { model: await this.aiSettings.summaryModel(), temperature: 0.3, maxTokens: 400 },
       );
       if (!summary) return;
       await this.prisma.chatSession.update({ where: { id: sessionId }, data: { summary, summarizedUpTo: older[older.length - 1].createdAt } });

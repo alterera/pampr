@@ -6,9 +6,20 @@ import { use, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { browser } from 'react-dom';
 import { AppShell } from '@/components/app-shell';
 import { useApp } from '@/components/providers';
+import { AiSettingsAdmin } from '@/components/admin/ai-settings';
 import { BillingAdmin } from '@/components/admin/billing-admin';
+import { MediaLibrary } from '@/components/admin/media-library';
+import { ModelPicker } from '@/components/admin/model-picker';
 import { Card, errMsg, Field, ghost, input, primary } from '@/components/admin/ui';
 import type { AdminCategory, AdminCompanion, PostView, Visibility } from '@/lib/types';
+
+type Tab = 'companions' | 'media' | 'ai' | 'billing';
+const TABS: { id: Tab; label: string; hint: string }[] = [
+  { id: 'companions', label: 'Companions', hint: 'Profiles, personas, posts and test credits.' },
+  { id: 'media', label: 'Media', hint: 'Photos and videos companions send in chat: generate, upload, review.' },
+  { id: 'ai', label: 'AI models', hint: 'Which NanoGPT models power chat, memory and media.' },
+  { id: 'billing', label: 'Billing', hint: 'Premium pricing, media allowance, promo codes and subscriptions.' },
+];
 
 export function AdminClient() {
   use(browser('Admin depends on the signed-in session.'));
@@ -24,7 +35,7 @@ function Admin() {
   const [companions, setCompanions] = useState<AdminCompanion[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | 'new' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<'content' | 'billing'>('content');
+  const [tab, setTab] = useState<Tab>('companions');
 
   const load = useCallback(
     () =>
@@ -50,57 +61,67 @@ function Admin() {
     );
 
   const selected = companions?.find((c) => c.id === selectedId) ?? null;
+  const picker = (allowNew: boolean) => (
+    <Card
+      title="Companions"
+      action={
+        allowNew && (
+          <button className={ghost} onClick={() => setSelectedId('new')}>
+            <Plus className="size-4" /> New
+          </button>
+        )
+      }
+    >
+      <div className="flex flex-wrap gap-2">
+        {companions?.map((c) => (
+          <button
+            key={c.id}
+            onClick={() => setSelectedId(c.id)}
+            className={`flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-sm ${selectedId === c.id ? 'border-rose-500 bg-rose-500/10 text-white' : 'border-white/10 text-zinc-300 hover:bg-white/5'}`}
+          >
+            {c.profilePhotoUrl ? <img src={c.profilePhotoUrl} alt="" className="size-7 rounded-full object-cover" /> : <span className="size-7 rounded-full bg-zinc-700" />}
+            {c.name}
+            <span className="text-xs text-zinc-500">{c._count?.posts ?? 0} posts</span>
+            {!c.isActive && <span className="text-xs text-amber-400">hidden</span>}
+          </button>
+        ))}
+      </div>
+    </Card>
+  );
 
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-bold text-white">Admin</h1>
-        <p className="text-sm text-zinc-400">{tab === 'content' ? 'Content engine: companions, posts and test credits.' : 'Premium pricing, promo codes and subscriptions.'}</p>
+        <p className="text-sm text-zinc-400">{TABS.find((t) => t.id === tab)!.hint}</p>
       </div>
-      <div role="tablist" aria-label="Admin sections" className="flex w-fit gap-1 rounded-full border border-white/10 bg-white/5 p-1">
-        {(['content', 'billing'] as const).map((t) => (
+      <div role="tablist" aria-label="Admin sections" className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/5 p-1">
+        {TABS.map((t) => (
           <button
-            key={t}
+            key={t.id}
             role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={`rounded-full px-4 py-1.5 text-sm font-semibold capitalize transition ${tab === t ? 'bg-white text-zinc-900' : 'text-zinc-300 hover:text-white'}`}
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-semibold transition ${tab === t.id ? 'bg-white text-zinc-900' : 'text-zinc-300 hover:text-white'}`}
           >
-            {t}
+            {t.label}
           </button>
         ))}
       </div>
+      {error && <p className="rounded-xl bg-red-500/10 p-4 text-sm text-red-300">{error}</p>}
       {tab === 'billing' ? (
         <BillingAdmin />
+      ) : tab === 'ai' ? (
+        <AiSettingsAdmin />
+      ) : tab === 'media' ? (
+        <>
+          {picker(false)}
+          {selected ? <MediaLibrary key={selected.id} companion={selected} /> : <p className="text-sm text-zinc-400">Pick a companion.</p>}
+        </>
       ) : (
         <>
-          {error && <p className="rounded-xl bg-red-500/10 p-4 text-sm text-red-300">{error}</p>}
-
           <GrantCredits defaultEmail={me.email} />
-
-          <Card
-            title="Companions"
-            action={
-              <button className={ghost} onClick={() => setSelectedId('new')}>
-                <Plus className="size-4" /> New
-              </button>
-            }
-          >
-            <div className="flex flex-wrap gap-2">
-              {companions?.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => setSelectedId(c.id)}
-                  className={`flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-sm ${selectedId === c.id ? 'border-rose-500 bg-rose-500/10 text-white' : 'border-white/10 text-zinc-300 hover:bg-white/5'}`}
-                >
-                  {c.profilePhotoUrl ? <img src={c.profilePhotoUrl} alt="" className="size-7 rounded-full object-cover" /> : <span className="size-7 rounded-full bg-zinc-700" />}
-                  {c.name}
-                  <span className="text-xs text-zinc-500">{c._count?.posts ?? 0} posts</span>
-                  {!c.isActive && <span className="text-xs text-amber-400">hidden</span>}
-                </button>
-              ))}
-            </div>
-          </Card>
+          {picker(true)}
 
           {selectedId === 'new' && (
             <CompanionForm
@@ -183,6 +204,7 @@ const emptyForm = {
   temperature: 0.9,
   topP: 0.95,
   maxTokens: 400,
+  llmModel: '',
   isActive: true,
   categoryIds: [] as string[],
 };
@@ -197,6 +219,7 @@ function CompanionForm({ existing, onSaved }: { existing?: AdminCompanion; onSav
           languages: existing.languages.join(', '),
           tags: existing.tags.join(', '),
           icebreakers: [...existing.icebreakers, '', '', ''].slice(0, 3),
+          llmModel: existing.llmModel ?? '',
         }
       : emptyForm,
   );
@@ -223,6 +246,7 @@ function CompanionForm({ existing, onSaved }: { existing?: AdminCompanion; onSav
       temperature: Number(f.temperature),
       topP: Number(f.topP),
       maxTokens: Number(f.maxTokens),
+      llmModel: f.llmModel || null,
       isActive: f.isActive,
       categoryIds: f.categoryIds,
     };
@@ -293,6 +317,11 @@ function CompanionForm({ existing, onSaved }: { existing?: AdminCompanion; onSav
             <input className={input} required value={ib} onChange={(e) => set('icebreakers', f.icebreakers.map((x, j) => (j === i ? e.target.value : x)))} />
           </Field>
         ))}
+        <div className="sm:col-span-2">
+          <Field label="Chat model" hint="Leave empty to use the default chat model (AI models tab). Pick an 18+ capable model for explicit personas.">
+            <ModelPicker kind="text" value={f.llmModel} onChange={(v) => set('llmModel', v)} placeholder="Use default chat model" />
+          </Field>
+        </div>
         <div className="grid grid-cols-3 gap-3 sm:col-span-2">
           <Field label="Temperature">
             <input className={input} type="number" step="0.05" min={0} max={2} value={f.temperature} onChange={(e) => set('temperature', Number(e.target.value))} />
@@ -354,7 +383,7 @@ function PhotoUploader({ companion, onSaved }: { companion: AdminCompanion; onSa
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
-  async function upload(kind: 'profile' | 'cover', file: File | undefined) {
+  async function upload(kind: 'profile' | 'cover' | 'reference', file: File | undefined) {
     if (!file) return;
     setBusy(kind);
     setMsg(null);
@@ -373,11 +402,15 @@ function PhotoUploader({ companion, onSaved }: { companion: AdminCompanion; onSa
   return (
     <Card title={`${companion.name}: photos`}>
       <div className="flex flex-col gap-4 sm:flex-row">
-        {(['profile', 'cover'] as const).map((kind) => {
-          const url = kind === 'profile' ? companion.profilePhotoUrl : companion.coverPhotoUrl;
+        {(['profile', 'cover', 'reference'] as const).map((kind) => {
+          const url = { profile: companion.profilePhotoUrl, cover: companion.coverPhotoUrl, reference: companion.referenceSheetUrl }[kind];
           return (
-            <label key={kind} className={`group relative flex cursor-pointer items-center justify-center overflow-hidden rounded-2xl border border-dashed border-white/20 bg-white/5 ${kind === 'profile' ? 'size-32' : 'h-32 flex-1'}`}>
-              {url ? <img src={url} alt={kind} className="absolute inset-0 size-full object-cover" /> : null}
+            <label
+              key={kind}
+              title={kind === 'reference' ? 'Character reference for AI-generated media (face/body). Not shown to users.' : undefined}
+              className={`group relative flex cursor-pointer items-center justify-center overflow-hidden rounded-2xl border border-dashed border-white/20 bg-white/5 ${kind === 'cover' ? 'h-32 flex-1' : 'size-32'}`}
+            >
+              {url ? <img src={url} alt={kind} className={`absolute inset-0 size-full ${kind === 'reference' ? 'object-contain' : 'object-cover'}`} /> : null}
               <span className="relative flex items-center gap-1 rounded-full bg-black/60 px-3 py-1 text-xs text-white">
                 {busy === kind ? 'Uploading…' : <><ImagePlus className="size-3.5" /> {kind}</>}
               </span>

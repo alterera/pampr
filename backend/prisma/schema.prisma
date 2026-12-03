@@ -31,12 +31,29 @@ enum LedgerType {
   REFUND
   ADMIN_ADJUST
   SUBSCRIPTION_GRANT
+  CHAT_MEDIA_UNLOCK
+}
+
+enum MediaSource {
+  UPLOAD
+  GENERATED
+}
+
+enum MediaStatus {
+  GENERATING // video job running at the provider
+  READY
+  FAILED
+}
+
+enum MediaPaidWith {
+  ALLOWANCE // Premium monthly media allowance
+  CREDITS
 }
 
 enum SubscriptionStatus {
-  PENDING // created at the provider, mandate not yet authorised
+  PENDING // checkout started, Cashfree order not paid yet
   ACTIVE
-  CANCELLED // user cancelled: access continues until currentPeriodEnd
+  CANCELLED // legacy (recurring billing); nothing sets it any more. Still counts as live until currentPeriodEnd.
   EXPIRED
 }
 
@@ -65,50 +82,53 @@ enum MessageRole {
 
 // Mirrors the Supabase auth user (id = auth.users.id)
 model User {
-  id            String   @id @db.Uuid
-  email         String   @unique
-  role          Role     @default(USER)
-  creditBalance Int      @default(0) // cache; ledger is source of truth
+  id             String    @id @db.Uuid
+  email          String    @unique
+  role           Role      @default(USER)
+  creditBalance  Int       @default(0) // cache; ledger is source of truth
   ageConfirmedAt DateTime?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
-  ledger       CreditLedger[]
-  unlocks      PostUnlock[]
-  chatSessions ChatSession[]
-  orders       PaymentOrder[]
+  ledger        CreditLedger[]
+  unlocks       PostUnlock[]
+  chatSessions  ChatSession[]
+  orders        PaymentOrder[]
   subscriptions Subscription[]
   redemptions   CouponRedemption[]
+  mediaUnlocks  ChatMediaUnlock[]
 
   @@map("users")
 }
 
 model Companion {
-  id              String   @id @default(uuid()) @db.Uuid
-  name            String
-  age             Int // CHECK (age >= 18) added in migration SQL
-  gender          String
-  city            String
-  languages       String[]
-  tags            String[]
-  bio             String
-  systemPrompt    String
-  profilePhotoUrl String
-  coverPhotoUrl   String
+  id                String   @id @default(uuid()) @db.Uuid
+  name              String
+  age               Int // CHECK (age >= 18) added in migration SQL
+  gender            String
+  city              String
+  languages         String[]
+  tags              String[]
+  bio               String
+  systemPrompt      String
+  profilePhotoUrl   String
+  coverPhotoUrl     String
   referenceSheetUrl String?
-  welcomeMessage  String
-  icebreakers     String[] // exactly 3
-  messageCost     Int      @default(1)
-  temperature     Float    @default(0.9)
-  topP            Float    @default(0.95)
-  maxTokens       Int      @default(400)
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  welcomeMessage    String
+  icebreakers       String[] // exactly 3
+  messageCost       Int      @default(1)
+  temperature       Float    @default(0.9)
+  topP              Float    @default(0.95)
+  maxTokens         Int      @default(400)
+  llmModel          String? // chat model override; null = AiSettings.chatModel, then env LLM_MODEL
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   posts        Post[]
   chatSessions ChatSession[]
   categories   CompanionCategory[]
+  media        CompanionMedia[]
 
   @@map("companions")
 }
@@ -143,15 +163,15 @@ model CompanionCategory {
 }
 
 model Post {
-  id             String         @id @default(uuid()) @db.Uuid
-  companionId    String         @db.Uuid
-  mediaType      MediaType
-  caption        String         @default("")
-  visibility     PostVisibility
-  unlockPrice    Int            @default(0)
+  id               String         @id @default(uuid()) @db.Uuid
+  companionId      String         @db.Uuid
+  mediaType        MediaType
+  caption          String         @default("")
+  visibility       PostVisibility
+  unlockPrice      Int            @default(0)
   privateMediaPath String? // original, private bucket (locked posts)
   publicMediaUrl   String? // free media or blurred thumbnail
-  createdAt      DateTime       @default(now())
+  createdAt        DateTime       @default(now())
 
   companion Companion    @relation(fields: [companionId], references: [id], onDelete: Cascade)
   unlocks   PostUnlock[]
@@ -208,29 +228,32 @@ model CreditPackage {
 model PaymentOrder {
   id                String        @id @default(uuid()) @db.Uuid
   userId            String        @db.Uuid
-  packageId         String        @db.Uuid
+  // Exactly one of packageId (credit pack) / subscriptionId (one-time Premium purchase) is set.
+  packageId         String?       @db.Uuid
+  subscriptionId    String?       @unique @db.Uuid
   provider          String        @default("cashfree")
   providerOrderId   String        @unique
   providerPaymentId String?       @unique
   amountPaise       Int
-  credits           Int // total credits snapshot at order time
+  credits           Int // total credits snapshot at order time (0 for Premium orders)
   status            PaymentStatus @default(CREATED)
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  user    User          @relation(fields: [userId], references: [id])
-  package CreditPackage @relation(fields: [packageId], references: [id])
+  user         User           @relation(fields: [userId], references: [id])
+  package      CreditPackage? @relation(fields: [packageId], references: [id])
+  subscription Subscription?  @relation(fields: [subscriptionId], references: [id])
 
   @@map("payment_orders")
 }
 
 model ChatSession {
-  id          String   @id @default(uuid()) @db.Uuid
-  userId      String   @db.Uuid
-  companionId String   @db.Uuid
-  summary     String   @default("") // rolling memory summary
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @db.Uuid
+  companionId    String    @db.Uuid
+  summary        String    @default("") // rolling memory summary
   summarizedUpTo DateTime?
-  createdAt   DateTime @default(now())
+  createdAt      DateTime  @default(now())
 
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   companion Companion @relation(fields: [companionId], references: [id], onDelete: Cascade)
@@ -245,21 +268,86 @@ model Message {
   sessionId String      @db.Uuid
   role      MessageRole
   content   String
+  mediaId   String?     @db.Uuid // photo/video the companion sent with this message
   createdAt DateTime    @default(now())
 
-  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  session ChatSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  media   CompanionMedia? @relation(fields: [mediaId], references: [id], onDelete: SetNull)
 
   @@index([sessionId, createdAt])
+  @@index([mediaId])
   @@map("messages")
 }
 
 // Singleton (id = 1). basePriceInr is the 1-month price; longer plans are priced by admin.
 model BillingSettings {
-  id           Int      @id @default(1)
-  basePriceInr Int      @default(369)
-  updatedAt    DateTime @updatedAt
+  id                      Int      @id @default(1)
+  basePriceInr            Int      @default(369)
+  premiumMonthlyMedia     Int      @default(20) // chat media unlocks included per Premium month
+  defaultImageUnlockPrice Int      @default(5)
+  defaultVideoUnlockPrice Int      @default(15)
+  updatedAt               DateTime @updatedAt
 
   @@map("billing_settings")
+}
+
+// Singleton (id = 1). Null chat/summary model = env LLM_MODEL / LLM_SUMMARY_MODEL.
+model AiSettings {
+  id           Int      @id @default(1)
+  chatModel    String?
+  summaryModel String?
+  imageModel   String   @default("seedream-v4.5")
+  videoModel   String   @default("alibaba/wan-3.0/image-to-video-spicy")
+  updatedAt    DateTime @updatedAt
+
+  @@map("ai_settings")
+}
+
+// A companion's photo/video library. Only isLive + READY items can be sent in chat.
+model CompanionMedia {
+  id            String      @id @default(uuid()) @db.Uuid
+  companionId   String      @db.Uuid
+  type          MediaType
+  source        MediaSource
+  status        MediaStatus @default(READY)
+  caption       String      @default("") // what it shows: the LLM picks by this, users see it
+  tags          String[]
+  unlockPrice   Int
+  privatePath   String? // original, private bucket
+  previewUrl    String? // blurred preview / video poster, public bucket
+  prompt        String?
+  model         String?
+  providerJobId String?
+  sourceMediaId String?     @db.Uuid // image a generated video was made from
+  error         String?
+  isLive        Boolean     @default(false) // admin review gate
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  companion Companion         @relation(fields: [companionId], references: [id], onDelete: Cascade)
+  messages  Message[]
+  unlocks   ChatMediaUnlock[]
+
+  @@index([companionId, isLive, status])
+  @@index([status])
+  @@map("companion_media")
+}
+
+model ChatMediaUnlock {
+  id        String        @id @default(uuid()) @db.Uuid
+  userId    String        @db.Uuid
+  mediaId   String        @db.Uuid
+  paidWith  MediaPaidWith
+  credits   Int           @default(0)
+  createdAt DateTime      @default(now())
+
+  user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  media CompanionMedia @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, mediaId])
+  @@index([userId, paidWith, createdAt])
+  @@index([mediaId])
+  @@map("chat_media_unlocks")
 }
 
 // Exactly four rows (m1, m3, m6, m12), created by migration. Discount % is derived, never stored.
@@ -272,7 +360,6 @@ model SubscriptionPlan {
   badge          String?
   isActive       Boolean @default(true)
   sortOrder      Int     @default(0)
-  providerPlanId String? @unique // Cashfree plan_id, once created
 
   subscriptions Subscription[]
 
@@ -280,27 +367,26 @@ model SubscriptionPlan {
 }
 
 model Subscription {
-  id                     String             @id @default(uuid()) @db.Uuid
-  userId                 String             @db.Uuid
-  planId                 String             @db.Uuid
-  provider               String // cashfree | manual
-  providerSubscriptionId String?            @unique
-  status                 SubscriptionStatus @default(PENDING)
-  // Price snapshot at checkout: later admin edits never change what this subscriber pays.
-  listPriceInr           Int
-  firstChargeInr         Int
-  renewalPriceInr        Int
-  couponId               String?            @db.Uuid
-  currentPeriodStart     DateTime?
-  currentPeriodEnd       DateTime?
-  cancelAtPeriodEnd      Boolean            @default(false)
-  createdAt              DateTime           @default(now())
-  updatedAt              DateTime           @updatedAt
+  id                 String             @id @default(uuid()) @db.Uuid
+  userId             String             @db.Uuid
+  planId             String             @db.Uuid
+  // One-time purchase of N months (no auto-renewal): PENDING until paid, ACTIVE until currentPeriodEnd.
+  provider           String // cashfree | manual
+  status             SubscriptionStatus @default(PENDING)
+  // Price snapshot at checkout: later admin edits never change what this purchase cost.
+  listPriceInr       Int
+  firstChargeInr     Int // amount paid (promo applied)
+  couponId           String?            @db.Uuid
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
 
-  user        User               @relation(fields: [userId], references: [id])
-  plan        SubscriptionPlan   @relation(fields: [planId], references: [id])
-  coupon      Coupon?            @relation(fields: [couponId], references: [id])
-  redemptions CouponRedemption[]
+  user         User               @relation(fields: [userId], references: [id])
+  plan         SubscriptionPlan   @relation(fields: [planId], references: [id])
+  coupon       Coupon?            @relation(fields: [couponId], references: [id])
+  redemptions  CouponRedemption[]
+  paymentOrder PaymentOrder?
 
   @@index([userId, status])
   @@map("subscriptions")

@@ -42,7 +42,7 @@ const SLIDES: HeroSlide[] = [
     focus: '66% center',
     eyebrow: 'Premium',
     title: 'Go Premium',
-    body: 'Unlimited messages and 100 tokens every month. Cancel anytime.',
+    body: 'Unlimited messages and 100 tokens every month. One-time payment, no auto-renewal.',
     cta: { label: 'See plans', href: '/pricing' },
   },
 ];

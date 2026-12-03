@@ -35,6 +35,7 @@ export function BillingAdmin() {
       {plans && base !== null ? (
         <>
           <PricingCard base={base} plans={plans} onChanged={load} />
+          <MediaBillingCard />
           <CouponsCard plans={plans} />
           <PremiumCard />
         </>
@@ -42,6 +43,75 @@ export function BillingAdmin() {
         !error && <div className="h-64 animate-pulse rounded-3xl bg-white/5" />
       )}
     </div>
+  );
+}
+
+// ---------- Chat media ----------
+
+interface MediaBilling {
+  premiumMonthlyMedia: number;
+  defaultImageUnlockPrice: number;
+  defaultVideoUnlockPrice: number;
+}
+
+function MediaBillingCard() {
+  const { call } = useApp();
+  const [v, setV] = useState<MediaBilling | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    call<MediaBilling & { basePriceInr: number }>('/admin/billing')
+      .then(({ premiumMonthlyMedia, defaultImageUnlockPrice, defaultVideoUnlockPrice }) => setV({ premiumMonthlyMedia, defaultImageUnlockPrice, defaultVideoUnlockPrice }))
+      .catch((e: unknown) => setMsg(errMsg(e)));
+  }, [call]);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!v) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      setV(await call<MediaBilling>('/admin/billing/media', { method: 'PATCH', body: v }));
+      setMsg('Saved');
+    } catch (err) {
+      setMsg(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const num = (k: keyof MediaBilling) => ({
+    value: v?.[k] ?? 0,
+    onChange: (e: { target: { value: string } }) => setV((x) => (x ? { ...x, [k]: Math.max(0, Math.floor(Number(e.target.value) || 0)) } : x)),
+  });
+
+  return (
+    <Card title="Photos & videos in chat">
+      {!v ? (
+        msg ? <p className="text-sm text-red-300">{msg}</p> : <div className="h-20 animate-pulse rounded-2xl bg-white/5" />
+      ) : (
+        <form onSubmit={save} className="flex flex-col gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Field label="Premium unlocks / month" hint="Photos and videos each count as 1. After that, Premium users pay credits.">
+              <input className={input} type="number" min={0} {...num('premiumMonthlyMedia')} />
+            </Field>
+            <Field label="Default photo price (credits)" hint="For new library items; editable per item.">
+              <input className={input} type="number" min={0} {...num('defaultImageUnlockPrice')} />
+            </Field>
+            <Field label="Default video price (credits)">
+              <input className={input} type="number" min={0} {...num('defaultVideoUnlockPrice')} />
+            </Field>
+          </div>
+          <div className="flex items-center gap-3">
+            <button className={primary} disabled={busy}>
+              <Save className="size-4" /> Save
+            </button>
+            {msg && <span className="text-sm text-zinc-300">{msg}</span>}
+          </div>
+        </form>
+      )}
+    </Card>
   );
 }
 
@@ -321,12 +391,12 @@ function PolicyNote() {
         <ChevronDown className="ml-auto size-4 transition-transform group-open:rotate-180" />
       </summary>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-zinc-400">
-        <li>Discount applies to the first payment only. Renewals charge the normal plan price.</li>
+        <li>Premium is a one-time payment (no auto-renewal), so a code discounts that one purchase.</li>
         <li>Each account can use a code at most “per user” times. Pending checkouts hold a slot for 15 minutes.</li>
         <li>“New subscribers only” rejects anyone who has ever had Premium.</li>
         <li>The total cap is enforced with a database lock, so parallel checkouts can’t overshoot it.</li>
         <li>10 wrong or expired codes in 10 minutes locks that user out of promo checks for a while.</li>
-        <li>Unknown, paused and not-yet-started codes all show the same “invalid” message. A first payment never goes below ₹1.</li>
+        <li>Unknown, paused and not-yet-started codes all show the same “invalid” message. A payment never goes below ₹1.</li>
       </ul>
     </details>
   );

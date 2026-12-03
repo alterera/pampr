@@ -49,6 +49,8 @@ export async function openCashfreeCheckout(paymentSessionId: string, mode: Cashf
 
 export interface VerifyResult {
   paid: boolean;
+  /** What the order bought: a credit pack or Premium months. */
+  kind: 'credits' | 'premium';
   credited: number;
   balance: number;
   alreadyPaid: boolean;

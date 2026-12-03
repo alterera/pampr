@@ -92,11 +92,6 @@ describe('Content: companions, posts, unlocks, admin', () => {
       ]);
     });
 
-    it('media generation endpoint is stubbed with 501', async () => {
-      const res = await http().post('/media/generate').set(auth(adminToken)).expect(501);
-      expect(res.body.error.code).toBe('NOT_IMPLEMENTED');
-    });
-
     it('grants credits to a user by email (ledgered)', async () => {
       const { id } = await newUser();
       const res = await http().post('/admin/credits/grant').set(auth(adminToken)).send({ email: `${id}@test.pampr`, amount: 50 }).expect(201);

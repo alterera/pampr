@@ -29,6 +29,7 @@ export class MeController {
   }
 
   private async withPremium(u: User) {
-    return { ...toMeDto(u), premium: await this.subs.premiumSummary(u.id) };
+    const [premium, mediaAllowance] = await Promise.all([this.subs.premiumSummary(u.id), this.subs.mediaAllowance(u.id)]);
+    return { ...toMeDto(u), premium, mediaAllowance };
   }
 }

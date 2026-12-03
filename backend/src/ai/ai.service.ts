@@ -21,15 +21,37 @@ const REQUEST_TIMEOUT_MS = 60_000;
 
 /**
  * The ONE place Pampr talks to an LLM (vision §8 rule 7).
- * Any OpenAI-compatible endpoint works (OpenRouter, Featherless, RunPod/vLLM...);
- * switching provider is an env change only.
+ * Any OpenAI-compatible endpoint works (NanoGPT today); switching provider is an env change.
+ * Which model to use is decided by AiSettingsService (admin panel), falling back to env LLM_MODEL.
  */
 @Injectable()
 export class AiService {
   constructor(private readonly config: ConfigService<Env, true>) {}
 
   get configured(): boolean {
-    return Boolean(this.config.get('LLM_BASE_URL', { infer: true }) && this.config.get('LLM_API_KEY', { infer: true }) && this.config.get('LLM_MODEL', { infer: true }));
+    return Boolean(this.config.get('LLM_BASE_URL', { infer: true }) && this.config.get('LLM_API_KEY', { infer: true }));
+  }
+
+  /** OpenAI-compatible base, e.g. https://api.nano-gpt.com/api/v1 */
+  get baseUrl(): string {
+    return (this.config.get('LLM_BASE_URL', { infer: true }) ?? '').replace(/\/+$/, '');
+  }
+
+  /** Provider host without the /api/v1 suffix: NanoGPT's video routes live at /api/generate-video etc. */
+  get providerOrigin(): string {
+    return this.baseUrl.replace(/\/api\/v1$/, '').replace(/\/v1$/, '');
+  }
+
+  get envModel(): string | undefined {
+    return this.config.get('LLM_MODEL', { infer: true });
+  }
+
+  get envSummaryModel(): string | undefined {
+    return this.config.get('LLM_SUMMARY_MODEL', { infer: true });
+  }
+
+  authHeaders(): Record<string, string> {
+    return { Authorization: `Bearer ${this.config.get('LLM_API_KEY', { infer: true })}` };
   }
 
   assertConfigured() {
@@ -79,13 +101,11 @@ export class AiService {
     return json.choices?.[0]?.message?.content?.trim() ?? '';
   }
 
-  get summaryModel(): string {
-    return this.config.get('LLM_SUMMARY_MODEL', { infer: true }) ?? this.config.get('LLM_MODEL', { infer: true })!;
-  }
-
   private async request(messages: ChatMessage[], opts: StreamOptions & { stream: boolean }): Promise<Response> {
     this.assertConfigured();
-    const base = this.config.get('LLM_BASE_URL', { infer: true })!.replace(/\/+$/, '');
+    const model = opts.model || this.envModel;
+    if (!model) throw new AppError('AI_NOT_CONFIGURED', 'Chat is not available right now.', HttpStatus.SERVICE_UNAVAILABLE);
+    const base = this.baseUrl;
     const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
     const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
 
@@ -94,11 +114,11 @@ export class AiService {
       res = await fetch(`${base}/chat/completions`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${this.config.get('LLM_API_KEY', { infer: true })}`,
+          ...this.authHeaders(),
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model: opts.model ?? this.config.get('LLM_MODEL', { infer: true }),
+          model,
           messages,
           stream: opts.stream,
           temperature: opts.temperature,

@@ -25,8 +25,10 @@ export function ReturnClient() {
 
 function Confirm() {
   const orderId = useSearchParams().get('order_id') ?? '';
-  const { call, setBalance } = useApp();
-  const [state, setState] = useState<{ status: 'checking' | 'paid' | 'pending' | 'error'; message?: string; credited?: number }>({ status: 'checking' });
+  const { call, setBalance, refreshMe } = useApp();
+  const [state, setState] = useState<{ status: 'checking' | 'paid' | 'pending' | 'error'; message?: string; credited?: number; kind?: VerifyResult['kind'] }>({
+    status: 'checking',
+  });
 
   useEffect(() => {
     if (!/^[A-Za-z0-9_-]{3,45}$/.test(orderId)) return;
@@ -35,13 +37,14 @@ function Confirm() {
       .then((v) => {
         if (cancelled) return;
         setBalance(v.balance);
-        setState(v.paid ? { status: 'paid', credited: v.credited } : { status: 'pending' });
+        if (v.paid && v.kind === 'premium') void refreshMe();
+        setState(v.paid ? { status: 'paid', credited: v.credited, kind: v.kind } : { status: 'pending', kind: v.kind });
       })
       .catch((e: unknown) => !cancelled && setState({ status: 'error', message: e instanceof ApiError ? e.message : 'Could not confirm the payment.' }));
     return () => {
       cancelled = true;
     };
-  }, [orderId, call, setBalance]);
+  }, [orderId, call, setBalance, refreshMe]);
 
   const invalid = !/^[A-Za-z0-9_-]{3,45}$/.test(orderId);
   const s = invalid ? { status: 'error' as const, message: 'This payment link is missing its order reference.' } : state;
@@ -57,15 +60,26 @@ function Confirm() {
       {s.status === 'paid' && (
         <>
           <CheckCircle2 className="size-12 text-emerald-400" />
-          <p className="text-lg font-semibold text-white">{s.credited ? `${s.credited.toLocaleString('en-IN')} credits added` : 'Payment confirmed'}</p>
-          <p className="text-sm text-zinc-400">Your credits never expire.</p>
+          {s.kind === 'premium' ? (
+            <>
+              <p className="text-lg font-semibold text-white">You’re Premium!</p>
+              <p className="text-sm text-zinc-400">Unlimited chat is on. See your plan in Settings.</p>
+            </>
+          ) : (
+            <>
+              <p className="text-lg font-semibold text-white">{s.credited ? `${s.credited.toLocaleString('en-IN')} credits added` : 'Payment confirmed'}</p>
+              <p className="text-sm text-zinc-400">Your credits never expire.</p>
+            </>
+          )}
         </>
       )}
       {s.status === 'pending' && (
         <>
           <Clock className="size-12 text-amber-400" />
           <p className="text-lg font-semibold text-white">Payment not confirmed yet</p>
-          <p className="text-sm text-zinc-400">If money was deducted, your credits will appear within a few minutes. Otherwise you were not charged.</p>
+          <p className="text-sm text-zinc-400">
+            If money was deducted, your {s.kind === 'premium' ? 'Premium' : 'credits'} will appear within a few minutes. Otherwise you were not charged.
+          </p>
         </>
       )}
       {s.status === 'error' && <p className="text-sm text-red-300">{s.message}</p>}

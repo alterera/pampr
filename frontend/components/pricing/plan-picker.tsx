@@ -68,10 +68,10 @@ export function PlanPicker({ plans, value, onChange }: { plans: SubscriptionPlan
                 {p.intervalMonths > 1 ? (
                   <>
                     {p.listPriceInr > p.priceInr && <s className="mr-1.5 text-zinc-500">{inr(p.listPriceInr)}</s>}
-                    {inr(p.priceInr)} billed every {p.intervalMonths} months
+                    {inr(p.priceInr)} once for {p.intervalMonths} months
                   </>
                 ) : (
-                  'Billed monthly'
+                  `${inr(p.priceInr)} once for 1 month`
                 )}
               </p>
             </div>

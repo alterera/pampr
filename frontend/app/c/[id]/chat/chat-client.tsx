@@ -1,17 +1,22 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- media comes from Supabase Storage URLs */
 
-import { ArrowLeft, Coins, Crown, RotateCcw, Send } from 'lucide-react';
+import { ArrowLeft, Coins, Crown } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { use, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { use, useCallback, useEffect, useRef, useState } from 'react';
 import { browser } from 'react-dom';
 import { AppShell } from '@/components/app-shell';
+import { Composer } from '@/components/chat/composer';
+import { MediaBubble } from '@/components/chat/media-bubble';
+import { MessageRow, TypingDots } from '@/components/chat/message-bubble';
+import { MediaViewer, type ViewerItem } from '@/components/media-viewer';
 import { useApp } from '@/components/providers';
+import { Toast, useToast } from '@/components/toast';
 import { ApiError } from '@/lib/api';
-import type { ChatView, CompanionProfile } from '@/lib/types';
+import type { ChatMediaUnlockResult, ChatMediaView, ChatMessageView, ChatView, CompanionProfile } from '@/lib/types';
 
-/** Real chat: history, streaming replies over SSE, 1 credit charged per successful reply. */
+/** Real chat: history, streaming replies over SSE, photos/videos the companion sends. */
 export function ChatClient() {
   use(browser('Chat depends on the signed-in session.'));
   return (
@@ -25,24 +30,31 @@ interface Msg {
   key: string;
   from: 'me' | 'them';
   text: string;
+  at?: string;
+  media?: ChatMediaView | null;
   /** Companion bubble still receiving tokens. */
   streaming?: boolean;
   /** User bubble whose reply failed (not charged). */
   failed?: string;
 }
 
+const ASK_PHOTO = 'Send me a pic? 📸';
 let seq = 0;
 const nextKey = () => `m${++seq}`;
+const fromView = (m: ChatMessageView): Msg => ({ key: m.id, from: m.role === 'USER' ? 'me' : 'them', text: m.content, at: m.createdAt, media: m.media });
 
 function Chat() {
   const { id } = useParams<{ id: string }>();
-  const { call, stream, me, setBalance, openPurchase, requireAge, handleError } = useApp();
+  const { call, stream, me, setBalance, setMediaAllowance, openPurchase, requireAge, handleError } = useApp();
   const [c, setC] = useState<CompanionProfile | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [typing, setTyping] = useState(false);
+  const [unlocking, setUnlocking] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<ViewerItem | null>(null);
+  const [toast, showToast] = useToast();
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -51,11 +63,12 @@ function Chat() {
       .then((v) => {
         setC(v.companion);
         setBalance(v.balance);
-        setMsgs(v.messages.map((m) => ({ key: m.id, from: m.role === 'USER' ? 'me' : 'them', text: m.content })));
+        setMediaAllowance(v.mediaAllowance);
+        setMsgs(v.messages.map(fromView));
       })
       .catch((e: Error) => setError(e.message));
     return () => abortRef.current?.abort();
-  }, [call, id, setBalance]);
+  }, [call, id, setBalance, setMediaAllowance]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -71,7 +84,7 @@ function Chat() {
           openPurchase(`Each message costs ${c.messageCost} credit. Top up to keep chatting with ${c.name}.`);
           return;
         }
-        const mine: Msg = { key: nextKey(), from: 'me', text: content };
+        const mine: Msg = { key: nextKey(), from: 'me', text: content, at: new Date().toISOString() };
         const replyKey = nextKey();
         setMsgs((m) => [...m, mine]);
         setText('');
@@ -99,8 +112,12 @@ function Chat() {
                     : [...m, { key: replyKey, from: 'them', text: t, streaming: true }],
                 );
               } else if (event === 'done') {
-                setBalance((data as { balance: number }).balance);
-                setMsgs((m) => m.map((x) => (x.key === replyKey ? { ...x, streaming: false } : x)));
+                const d = data as { balance: number; message: ChatMessageView };
+                setBalance(d.balance);
+                setTyping(false);
+                // Final message from the server (adds any photo/video; may arrive with no tokens at all).
+                const final: Msg = { ...fromView(d.message), key: replyKey };
+                setMsgs((m) => (m.some((x) => x.key === replyKey) ? m.map((x) => (x.key === replyKey ? final : x)) : [...m, final]));
               } else if (event === 'error') {
                 failure = data as { code: string; message: string };
               }
@@ -125,73 +142,122 @@ function Chat() {
     [c, sending, requireAge, me?.creditBalance, me?.premium, openPurchase, stream, setBalance, handleError],
   );
 
-  function retry(m: Msg) {
-    setMsgs((all) => all.filter((x) => x.key !== m.key));
-    send(m.text);
-  }
+  const unlock = useCallback(
+    (media: ChatMediaView) => {
+      const run = async () => {
+        setUnlocking(media.id);
+        try {
+          const res = await call<ChatMediaUnlockResult>(`/chat/media/${media.id}/unlock`, { method: 'POST' });
+          setMsgs((m) => m.map((x) => (x.media?.id === media.id ? { ...x, media: res.media } : x)));
+          setBalance(res.balance);
+          setMediaAllowance(res.allowance);
+          if (res.charged > 0) showToast(`Unlocked for ${res.charged} credits`);
+          else if (res.allowance) showToast(`Unlocked with Premium · ${res.allowance.remaining} left`);
+          setViewer({ type: res.media.type, caption: res.media.caption, url: res.url });
+        } catch (e) {
+          const msg = handleError(e, run);
+          if (msg) showToast(msg);
+        } finally {
+          setUnlocking(null);
+        }
+      };
+      requireAge(run);
+    },
+    [call, requireAge, setBalance, setMediaAllowance, handleError, showToast],
+  );
 
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    send(text);
-  }
+  /** Signed URLs are short-lived, so fetch a fresh one each time. */
+  const open = useCallback(
+    async (media: ChatMediaView) => {
+      setViewer({ type: media.type, caption: media.caption, url: null });
+      try {
+        const res = await call<{ url: string }>(`/chat/media/${media.id}/url`);
+        setViewer({ type: media.type, caption: media.caption, url: res.url });
+      } catch (e) {
+        setViewer(null);
+        showToast(handleError(e));
+      }
+    },
+    [call, handleError, showToast],
+  );
 
   if (error) return <p className="rounded-xl bg-red-500/10 p-4 text-sm text-red-300">{error}</p>;
-  if (!c) return <div className="h-96 animate-pulse rounded-3xl bg-white/5" />;
+  if (!c) return <div className="mx-auto h-[calc(100dvh-7.5rem)] max-w-2xl animate-pulse rounded-3xl bg-white/5" />;
 
   const fresh = msgs.length === 0;
+  const allowance = me?.mediaAllowance ?? null;
 
   return (
     <div className="mx-auto flex h-[calc(100dvh-7.5rem)] max-w-2xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-zinc-900">
-      <div className="flex items-center gap-3 border-b border-white/5 px-4 py-3">
-        <Link href={`/c/${c.id}`} className="rounded-full p-1 text-zinc-400 hover:bg-white/10 hover:text-white" aria-label="Back">
+      <header className="flex items-center gap-3 border-b border-white/5 px-3 py-2.5">
+        <Link href={`/c/${c.id}`} className="rounded-full p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white" aria-label="Back to profile">
           <ArrowLeft className="size-5" />
         </Link>
-        <img src={c.profilePhotoUrl ?? ''} alt="" className="size-10 rounded-full bg-zinc-800 object-cover" />
-        <div className="flex-1">
-          <p className="font-semibold text-white">{c.name}</p>
-          <p className="text-xs text-emerald-400">{typing ? 'typing…' : 'Online'}</p>
-        </div>
+        <Link href={`/c/${c.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+          <span className="relative shrink-0">
+            <img src={c.profilePhotoUrl ?? ''} alt="" className="size-10 rounded-full bg-zinc-800 object-cover" />
+            <span className="absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-zinc-900 bg-emerald-400" />
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate font-semibold text-white">{c.name}</span>
+            <span className={`block text-xs ${typing ? 'text-rose-300' : 'text-emerald-400'}`}>{typing ? 'typing…' : 'Online'}</span>
+          </span>
+        </Link>
         {me?.premium ? (
-          <span className="flex items-center gap-1 text-xs font-medium text-amber-200">
-            <Crown className="size-3.5" /> Unlimited
+          <span className="flex shrink-0 items-center gap-1 rounded-full border border-amber-300/25 bg-amber-300/10 px-2.5 py-1 text-xs font-medium text-amber-200">
+            <Crown className="size-3.5" /> Unlimited{allowance ? ` · ${allowance.remaining} media` : ''}
           </span>
         ) : (
-          <span className="flex items-center gap-1 text-xs text-zinc-400">
-            <Coins className="size-3.5 text-amber-400" /> {c.messageCost} / message
+          <span className="flex shrink-0 items-center gap-1 rounded-full border border-white/10 px-2.5 py-1 text-xs text-zinc-300">
+            <Coins className="size-3.5 text-amber-400" /> {c.messageCost} / msg
           </span>
         )}
-      </div>
+      </header>
 
-      <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4" aria-live="polite">
-        <Bubble from="them" text={c.welcomeMessage} />
-        {msgs.map((m) => (
-          <div key={m.key} className={`flex flex-col gap-1 ${m.from === 'me' ? 'items-end' : 'items-start'}`}>
-            <Bubble from={m.from} text={m.text} dim={Boolean(m.failed)} />
-            {m.failed && (
-              <button onClick={() => retry(m)} disabled={sending} className="flex items-center gap-1 text-xs text-red-300 hover:text-red-200 disabled:opacity-50">
-                <RotateCcw className="size-3" /> {m.failed} Tap to retry
-              </button>
-            )}
-          </div>
-        ))}
-        {typing && (
-          <div className="flex w-fit items-center gap-1 self-start rounded-2xl rounded-bl-md bg-white/10 px-4 py-3" aria-label={`${c.name} is typing`}>
-            {[0, 1, 2].map((i) => (
-              <span key={i} className="size-1.5 animate-bounce rounded-full bg-zinc-300" style={{ animationDelay: `${i * 150}ms` }} />
-            ))}
-          </div>
-        )}
+      <div className="flex flex-1 flex-col overflow-y-auto px-3 pb-3 sm:px-4" aria-live="polite">
+        <div className="mx-auto mb-2 mt-5 flex flex-col items-center gap-1 text-center">
+          <img src={c.profilePhotoUrl ?? ''} alt="" className="size-16 rounded-full bg-zinc-800 object-cover" />
+          <p className="font-semibold text-white">{c.name}</p>
+          <p className="text-xs text-zinc-500">
+            {c.age} · {c.city}
+          </p>
+        </div>
+        <MessageRow side="them" text={c.welcomeMessage} />
+        {msgs.map((m, i) => {
+          const prev = msgs[i - 1];
+          const next = msgs[i + 1];
+          return (
+            <MessageRow
+              key={m.key}
+              side={m.from}
+              text={m.text}
+              at={m.at}
+              grouped={prev?.from === m.from}
+              showTime={!m.streaming && next?.from !== m.from}
+              failed={m.failed}
+              onRetry={() => {
+                setMsgs((all) => all.filter((x) => x.key !== m.key));
+                send(m.text);
+              }}
+              retryDisabled={sending}
+              streaming={m.streaming}
+            >
+              {m.media && <MediaBubble media={m.media} allowance={allowance} busy={unlocking === m.media.id} onUnlock={() => unlock(m.media!)} onOpen={() => open(m.media!)} />}
+            </MessageRow>
+          );
+        })}
+        {typing && <TypingDots name={c.name} />}
         <div ref={bottomRef} />
       </div>
 
       {fresh && (
-        <div className="flex flex-wrap gap-2 px-4 pb-3">
+        <div className="flex gap-2 overflow-x-auto px-3 pb-3 [scrollbar-width:none]">
           {c.icebreakers.map((ib) => (
             <button
               key={ib}
               onClick={() => send(ib)}
               disabled={sending}
-              className="rounded-full border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-sm text-rose-200 hover:bg-rose-500/20 disabled:opacity-50"
+              className="shrink-0 rounded-full border border-rose-500/40 bg-rose-500/10 px-3.5 py-1.5 text-sm text-rose-100 transition hover:bg-rose-500/20 disabled:opacity-50"
             >
               {ib}
             </button>
@@ -199,30 +265,17 @@ function Chat() {
         </div>
       )}
 
-      <form onSubmit={onSubmit} className="flex items-center gap-2 border-t border-white/5 p-3">
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={1000}
-          placeholder={sending ? `${c.name} is replying…` : `Message ${c.name}…`}
-          className="flex-1 rounded-full border border-white/10 bg-white/5 px-4 py-2.5 text-sm outline-none placeholder:text-zinc-500 focus:border-rose-500"
-        />
-        <button disabled={!text.trim() || sending} className="rounded-full bg-gradient-to-r from-rose-500 to-fuchsia-500 p-2.5 text-white disabled:opacity-40" aria-label="Send">
-          <Send className="size-4" />
-        </button>
-      </form>
-    </div>
-  );
-}
+      <Composer
+        value={text}
+        onChange={setText}
+        onSend={send}
+        onAskPhoto={() => send(ASK_PHOTO)}
+        disabled={sending}
+        placeholder={sending ? `${c.name} is replying…` : `Message ${c.name}…`}
+      />
 
-function Bubble({ from, text, dim }: { from: 'me' | 'them'; text: string; dim?: boolean }) {
-  return (
-    <div
-      className={`max-w-[80%] whitespace-pre-wrap break-words rounded-2xl px-4 py-2.5 text-sm ${
-        from === 'me' ? 'self-end rounded-br-md bg-gradient-to-r from-rose-500 to-fuchsia-500 text-white' : 'self-start rounded-bl-md bg-white/10 text-zinc-100'
-      } ${dim ? 'opacity-50' : ''}`}
-    >
-      {text}
+      <MediaViewer item={viewer} onClose={() => setViewer(null)} />
+      <Toast message={toast} />
     </div>
   );
 }

@@ -19,9 +19,9 @@ export class FakeStorage {
     return path;
   }
 
-  async signedUrl(path: string) {
+  async signedUrl(path: string, ttl = this.signedUrlTtl) {
     if (this.failSigning) throw new Error('storage down');
-    return `https://fake.storage/signed/${path}?token=t&expires=${this.signedUrlTtl}`;
+    return `https://fake.storage/signed/${path}?token=t&expires=${ttl}`;
   }
 
   async signedUrls(paths: string[]) {

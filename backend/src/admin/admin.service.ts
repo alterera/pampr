@@ -59,7 +59,7 @@ export class AdminService {
 
   async createCompanion({ categoryIds, ...data }: z.infer<typeof companionCreateSchema>) {
     const id = await this.prisma.$transaction(async (tx) => {
-      const c = await tx.companion.create({ data: { ...data, profilePhotoUrl: '', coverPhotoUrl: '' } });
+      const c = await tx.companion.create({ data: { ...data, llmModel: data.llmModel || null, profilePhotoUrl: '', coverPhotoUrl: '' } });
       if (categoryIds) await this.setCategories(tx, c.id, categoryIds);
       return c.id;
     });
@@ -69,7 +69,7 @@ export class AdminService {
   async updateCompanion(id: string, { categoryIds, ...data }: z.infer<typeof companionUpdateSchema>) {
     await this.getCompanion(id);
     await this.prisma.$transaction(async (tx) => {
-      await tx.companion.update({ where: { id }, data });
+      await tx.companion.update({ where: { id }, data: data.llmModel === '' ? { ...data, llmModel: null } : data });
       if (categoryIds) await this.setCategories(tx, id, categoryIds);
     });
     return this.getCompanion(id);
@@ -113,15 +113,13 @@ export class AdminService {
     }
   }
 
-  async setCompanionPhoto(id: string, kind: 'profile' | 'cover', file: UploadedImage) {
+  async setCompanionPhoto(id: string, kind: 'profile' | 'cover' | 'reference', file: UploadedImage) {
     const c = await this.getCompanion(id);
-    const img = await processPhoto(file.buffer, kind);
+    const img = kind === 'reference' ? await processOriginal(file.buffer) : await processPhoto(file.buffer, kind);
     const url = await this.storage.uploadPublic(`companions/${id}/${kind}-${randomUUID()}.webp`, img.buffer, img.contentType);
-    const old = kind === 'profile' ? c.profilePhotoUrl : c.coverPhotoUrl;
-    const updated = await this.prisma.companion.update({
-      where: { id },
-      data: kind === 'profile' ? { profilePhotoUrl: url } : { coverPhotoUrl: url },
-    });
+    const field = ({ profile: 'profilePhotoUrl', cover: 'coverPhotoUrl', reference: 'referenceSheetUrl' } as const)[kind];
+    const old = c[field];
+    const updated = await this.prisma.companion.update({ where: { id }, data: { [field]: url } });
     if (old) await this.storage.remove({ publicUrls: [old] }).catch(() => undefined);
     return updated;
   }

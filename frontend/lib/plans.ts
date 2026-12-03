@@ -25,8 +25,8 @@ export interface Benefit {
 export const BENEFITS: Benefit[] = [
   { icon: MessageCircle, label: 'Unlimited Text Messages', status: 'live' },
   { icon: Coins, label: '100 Tokens per month', status: 'live' },
-  { icon: ImageIcon, label: 'Generate 18+ Images', status: 'soon' },
-  { icon: Video, label: 'Generate 18+ Videos', status: 'soon' },
+  { icon: ImageIcon, label: 'Free 18+ photo unlocks in chat', status: 'live' },
+  { icon: Video, label: 'Free 18+ video unlocks in chat', status: 'live' },
   { icon: Radio, label: 'Full Live Actions', status: 'soon' },
 ];
 
@@ -45,5 +45,5 @@ export const REVIEWS: Review[] = [
   { name: 'Arjun', rating: 5, text: 'Unlimited messages was the reason I upgraded. Worth it for the yearly plan.' },
   { name: 'Vikram', rating: 4, text: 'Replies are quick and every companion has a real personality.' },
   { name: 'Sameer', rating: 5, text: 'I never have to think about running out of credits anymore.' },
-  { name: 'Karan', rating: 5, text: 'Paid with UPI in seconds. Cancelling is easy too, which I appreciate.' },
+  { name: 'Karan', rating: 5, text: 'Paid with UPI in seconds, and nothing renews behind my back. Love that.' },
 ];

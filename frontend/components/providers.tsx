@@ -4,7 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, streamSse, type ApiOptions, type SseEvent } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
-import type { Me } from '@/lib/types';
+import type { MediaAllowance, Me } from '@/lib/types';
 import { AgeGateModal } from './age-gate-modal';
 import { PurchaseModal } from './purchase-modal';
 
@@ -14,6 +14,8 @@ interface AppCtx {
   loading: boolean;
   refreshMe: () => Promise<Me | null>;
   setBalance: (balance: number) => void;
+  /** Premium chat-media allowance after an unlock (null = not Premium). */
+  setMediaAllowance: (allowance: MediaAllowance | null) => void;
   signOut: () => Promise<void>;
   /** Authenticated API call with the current Supabase access token. */
   call: <T>(path: string, opts?: Omit<ApiOptions, 'token'>) => Promise<T>;
@@ -91,6 +93,7 @@ export function Providers({ children }: { children: ReactNode }) {
   }, []);
 
   const setBalance = useCallback((balance: number) => setMe((m) => (m ? { ...m, creditBalance: balance } : m)), []);
+  const setMediaAllowance = useCallback((mediaAllowance: MediaAllowance | null) => setMe((m) => (m ? { ...m, mediaAllowance } : m)), []);
   const openPurchase = useCallback((reason?: string) => setPurchase({ open: true, reason }), []);
 
   const requireAge = useCallback(
@@ -125,8 +128,8 @@ export function Providers({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<AppCtx>(
-    () => ({ session, me, loading, refreshMe, setBalance, signOut, call, stream, requireAge, openPurchase, handleError }),
-    [session, me, loading, refreshMe, setBalance, signOut, call, stream, requireAge, openPurchase, handleError],
+    () => ({ session, me, loading, refreshMe, setBalance, setMediaAllowance, signOut, call, stream, requireAge, openPurchase, handleError }),
+    [session, me, loading, refreshMe, setBalance, setMediaAllowance, signOut, call, stream, requireAge, openPurchase, handleError],
   );
 
   return (

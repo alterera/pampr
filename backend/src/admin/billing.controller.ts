@@ -5,6 +5,7 @@ import { CouponsService } from '../subscriptions/coupons.service.js';
 import {
   billingUpdateSchema,
   couponCreateSchema,
+  mediaBillingUpdateSchema,
   couponUpdateSchema,
   grantSubscriptionSchema,
   planCodeSchema,
@@ -25,12 +26,18 @@ export class BillingController {
 
   @Get('billing')
   async billing() {
-    return { basePriceInr: await this.subs.basePrice() };
+    return { basePriceInr: await this.subs.basePrice(), ...(await this.subs.mediaBilling()) };
   }
 
   @Patch('billing')
   updateBilling(@Body() body: unknown) {
     return this.subs.updateBasePrice(parseInput(billingUpdateSchema, body).basePriceInr);
+  }
+
+  /** Premium monthly chat-media allowance and default media unlock prices. */
+  @Patch('billing/media')
+  updateMediaBilling(@Body() body: unknown) {
+    return this.subs.updateMediaBilling(parseInput(mediaBillingUpdateSchema, body));
   }
 
   @Get('plans')

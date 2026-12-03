@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { CurrentUser, RequireAgeConfirmed, type AuthUser } from '../auth/decorators.js';
 import { SkipEnvelope } from '../common/response.js';
 import { parseInput } from '../common/validation.js';
+import { ChatMediaService } from './chat-media.service.js';
 import { ChatService } from './chat.service.js';
 import { sendMessageSchema } from './schemas.js';
 
@@ -10,7 +11,24 @@ const uuid = new ParseUUIDPipe({ version: '4' });
 
 @Controller('chat')
 export class ChatController {
-  constructor(private readonly chat: ChatService) {}
+  constructor(
+    private readonly chat: ChatService,
+    private readonly media: ChatMediaService,
+  ) {}
+
+  /** Unlock a photo/video the companion sent: Premium allowance first, then credits. Idempotent. */
+  @RequireAgeConfirmed()
+  @Post('media/:mediaId/unlock')
+  @HttpCode(200)
+  unlockMedia(@Param('mediaId', uuid) mediaId: string, @CurrentUser() user: AuthUser) {
+    return this.media.unlock(user.id, mediaId);
+  }
+
+  /** Fresh short-lived URL for unlocked media (signed URLs expire). */
+  @Get('media/:mediaId/url')
+  mediaUrl(@Param('mediaId', uuid) mediaId: string, @CurrentUser() user: AuthUser) {
+    return this.media.url(user.id, mediaId);
+  }
 
   /** History (last 50), companion profile (welcome + icebreakers) and balance. */
   @Get(':companionId')

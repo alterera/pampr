@@ -3,6 +3,7 @@ process.env.NODE_ENV = 'test';
 process.env.SUPABASE_URL = 'https://test-project.supabase.co';
 process.env.SUPABASE_JWT_SECRET = 'test-secret-for-e2e-only-0123456789abcdef';
 process.env.ADMIN_EMAILS = 'founder@test.pampr';
+process.env.APP_URL = 'http://localhost:3000'; // tests assert Cashfree return URLs; ignore a local .env.local value
 delete process.env.UPSTASH_REDIS_REST_URL;
 delete process.env.UPSTASH_REDIS_REST_TOKEN;
 process.env.SUPABASE_SECRET_KEY = 'test-secret-key';

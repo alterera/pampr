@@ -12,6 +12,7 @@ import { PremiumActive } from '@/components/pricing/premium-active';
 import { ReviewsCarousel } from '@/components/pricing/reviews-carousel';
 import { useApp } from '@/components/providers';
 import { ApiError } from '@/lib/api';
+import { confirmPayment, openCashfreeCheckout, type CashfreeMode, type VerifyResult } from '@/lib/cashfree';
 import { inr, PLAN_ORDER, SOCIAL_PROOF } from '@/lib/plans';
 import type { PlanCode, Quote, SubscriptionPlan } from '@/lib/types';
 
@@ -26,8 +27,18 @@ export function PricingClient() {
 
 type Notice = { tone: 'info' | 'error'; text: string } | null;
 
+/** POST /subscriptions/checkout: a one-time Cashfree order, opened with the same popup as credit packs. */
+interface PlanOrder {
+  orderId: string;
+  paymentSessionId: string;
+  mode: CashfreeMode;
+  amountPaise: number;
+  planCode: PlanCode;
+  months: number;
+}
+
 function Pricing() {
-  const { me, call, requireAge, handleError } = useApp();
+  const { me, call, requireAge, handleError, refreshMe } = useApp();
   const [plans, setPlans] = useState<SubscriptionPlan[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<PlanCode>('m12');
@@ -89,12 +100,23 @@ function Pricing() {
       setBusy(true);
       setNotice(null);
       try {
-        await call('/subscriptions/checkout', { body: { planCode: quote.plan.code, promoCode: quote.promo?.code } });
-        // Cashfree subscription checkout (mandate authorisation) opens here once it is wired.
-        setNotice({ tone: 'info', text: 'Redirecting to secure checkout…' });
+        const order = await call<PlanOrder>('/subscriptions/checkout', { body: { planCode: quote.plan.code, promoCode: quote.promo?.code } });
+        const result = await openCashfreeCheckout(order.paymentSessionId, order.mode);
+        const verify = (orderId: string) => call<VerifyResult>('/payments/verify', { body: { orderId } });
+        // Popup closed or failed: ask once (money may still have moved). Otherwise poll briefly.
+        const closedEarly = !!result.error && !result.paymentDetails;
+        const v = closedEarly ? await verify(order.orderId) : await confirmPayment(verify, order.orderId);
+        if (v.paid) {
+          await refreshMe(); // flips the page to "You're Premium"
+        } else if (closedEarly) {
+          const msg = result.error?.message;
+          setNotice({ tone: 'error', text: msg && !/closed|cancel/i.test(msg) ? msg : 'Payment not completed. You were not charged.' });
+        } else {
+          setNotice({ tone: 'info', text: 'We’re still confirming your payment. If money was deducted, Premium turns on within a few minutes.' });
+        }
       } catch (e) {
-        if (e instanceof ApiError && e.code === 'SUBSCRIPTIONS_NOT_CONFIGURED') {
-          setNotice({ tone: 'info', text: 'Checkout opens very soon. Your plan and promo code are ready. We’ll let you know the moment you can subscribe.' });
+        if (e instanceof ApiError && e.code === 'PAYMENTS_NOT_CONFIGURED') {
+          setNotice({ tone: 'info', text: 'Checkout opens very soon. Your plan and promo code are ready.' });
         } else if (e instanceof ApiError && e.code.startsWith('PROMO_')) {
           setNotice({ tone: 'error', text: e.message });
           setReload((n) => n + 1); // the code may have just run out: refresh the totals

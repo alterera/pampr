@@ -16,7 +16,7 @@ export function PremiumActive({ premium }: { premium: NonNullable<Me['premium']>
           <div>
             <p className="text-xl font-bold text-white">You’re Premium</p>
             <p className="text-sm text-zinc-300">
-              {PLAN_LABELS[premium.planCode]} plan · {premium.cancelAtPeriodEnd ? 'ends' : 'renews'} on {formatDate(premium.until)}
+              {PLAN_LABELS[premium.planCode]} plan · active until {formatDate(premium.until)}
             </p>
           </div>
         </div>

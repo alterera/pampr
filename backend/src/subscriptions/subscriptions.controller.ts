@@ -1,9 +1,10 @@
 import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
-import { CurrentUser, Public, RequireAgeConfirmed, type AuthUser } from '../auth/decorators.js';
+import { CurrentUser, Public, type AuthUser } from '../auth/decorators.js';
 import { parseInput } from '../common/validation.js';
-import { checkoutSchema, quoteSchema } from './schemas.js';
+import { quoteSchema } from './schemas.js';
 import { SubscriptionsService } from './subscriptions.service.js';
 
+/** Plans, quotes and the user's Premium. Checkout lives in payments/premium-checkout.controller.ts (Cashfree order). */
 @Controller('subscriptions')
 export class SubscriptionsController {
   constructor(private readonly subs: SubscriptionsService) {}
@@ -14,13 +15,6 @@ export class SubscriptionsController {
     return this.subs.listPlans();
   }
 
-  /** Lets clients show "checkout opens soon" until a provider is configured. */
-  @Public()
-  @Get('config')
-  config() {
-    return this.subs.publicConfig();
-  }
-
   /** Price for a plan + optional promo code. Promo problems come back in `promoError`. */
   @Post('quote')
   @HttpCode(200)
@@ -29,22 +23,9 @@ export class SubscriptionsController {
     return this.subs.quote(user.id, planCode, promoCode);
   }
 
-  @RequireAgeConfirmed()
-  @Post('checkout')
-  checkout(@CurrentUser() user: AuthUser, @Body() body: unknown) {
-    const { planCode, promoCode } = parseInput(checkoutSchema, body);
-    return this.subs.checkout(user, planCode, promoCode);
-  }
-
   @Get('me')
   async me(@CurrentUser() user: AuthUser) {
     await this.subs.ensureMonthlyGrant(user.id);
     return this.subs.getMine(user.id);
-  }
-
-  @Post('cancel')
-  @HttpCode(200)
-  cancel(@CurrentUser() user: AuthUser) {
-    return this.subs.cancel(user.id);
   }
 }

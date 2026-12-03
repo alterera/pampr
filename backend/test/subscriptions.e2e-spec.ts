@@ -2,26 +2,40 @@ import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { AiService } from '../src/ai/ai.service.js';
 import { PromoService, PROMO_FAIL_LIMIT } from '../src/subscriptions/promo.service.js';
-import { SubscriptionProvider, type CreateSubscriptionInput } from '../src/subscriptions/subscription-provider.js';
-import { SubscriptionsService } from '../src/subscriptions/subscriptions.service.js';
+import { PaymentProvider, type CreateOrderInput, type ProviderPayment } from '../src/payments/payment-provider.js';
 import { createTestApp, signToken, TEST_ADMIN_EMAIL } from './helpers/test-app.js';
 
-/** Switchable provider: off = the real placeholder behaviour, on = records calls. */
-class FakeProvider extends SubscriptionProvider {
+/** Switchable Cashfree stand-in: off = keys missing (503), on = records orders; `paid` fakes a successful payment. */
+class FakeProvider extends PaymentProvider {
   readonly name = 'cashfree';
   on = false;
-  created: CreateSubscriptionInput[] = [];
+  created: CreateOrderInput[] = [];
+  paid = new Map<string, ProviderPayment>();
   get configured() {
     return this.on;
   }
   get clientConfig() {
-    return { mode: this.on ? ('sandbox' as const) : null };
+    return { mode: 'sandbox' as const };
   }
-  async createSubscription(input: CreateSubscriptionInput) {
+  async createOrder(input: CreateOrderInput) {
     this.created.push(input);
-    return { providerSubscriptionId: `cf_${input.subscriptionId}`, sessionId: `sess_${input.subscriptionId}` };
+    return { paymentSessionId: `session_${input.orderId}` };
   }
-  async cancelSubscription() {}
+  async getSuccessfulPayment(orderId: string) {
+    return this.paid.get(orderId) ?? null;
+  }
+  parseWebhook() {
+    return null;
+  }
+}
+
+interface PlanOrder {
+  orderId: string;
+  paymentSessionId: string;
+  amountPaise: number;
+  planCode: string;
+  months: number;
+  mode: string;
 }
 
 class FakeAi {
@@ -76,8 +90,22 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
   const quote = (token: string, planCode: string, promoCode?: string) =>
     http().post('/subscriptions/quote').set(auth(token)).send({ planCode, promoCode }).expect(200);
 
+  const checkout = async (token: string, planCode: string, promoCode?: string) =>
+    (await http().post('/subscriptions/checkout').set(auth(token)).send({ planCode, promoCode }).expect(201)).body.data as PlanOrder;
+
+  /** Cashfree reports the order paid, then the browser asks the server to verify. */
+  async function pay(token: string, o: PlanOrder) {
+    provider.paid.set(o.orderId, { paymentId: `cf_${randomUUID().slice(0, 8)}`, amountPaise: o.amountPaise });
+    return (await http().post('/payments/verify').set(auth(token)).send({ orderId: o.orderId }).expect(200)).body.data;
+  }
+
+  const subFor = async (orderId: string) => {
+    const row = await ctx.prisma.paymentOrder.findUniqueOrThrow({ where: { providerOrderId: orderId } });
+    return ctx.prisma.subscription.findUniqueOrThrow({ where: { id: row.subscriptionId! } });
+  };
+
   beforeAll(async () => {
-    ctx = await createTestApp((b) => b.overrideProvider(SubscriptionProvider).useValue(provider).overrideProvider(AiService).useValue(new FakeAi()));
+    ctx = await createTestApp((b) => b.overrideProvider(PaymentProvider).useValue(provider).overrideProvider(AiService).useValue(new FakeAi()));
     admin = await signToken(randomUUID(), TEST_ADMIN_EMAIL);
     await http().get('/me').set(auth(admin)).expect(200);
   }, 60_000);
@@ -111,11 +139,11 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
     await http().patch('/admin/billing').set(auth(admin)).send({ basePriceInr: 369 }).expect(200);
   });
 
-  it('quote: percent with cap, flat, ₹1 floor; first payment only, renewal at plan price', async () => {
+  it('quote: percent with cap, flat, ₹1 floor', async () => {
     const { token } = await newUser();
     const pct = await coupon({ type: 'PERCENT', value: 50, maxDiscountInr: 500 });
     const q1 = (await quote(token, 'm12', pct.code.toLowerCase())).body.data;
-    expect(q1).toMatchObject({ promo: { code: pct.code, discountInr: 500 }, dueTodayInr: 2599, renewalPriceInr: 3099, promoError: null });
+    expect(q1).toMatchObject({ promo: { code: pct.code, discountInr: 500 }, dueTodayInr: 2599, promoError: null });
 
     const flat = await coupon({ type: 'FLAT', value: 100 });
     expect((await quote(token, 'm1', ` ${flat.code} `)).body.data).toMatchObject({ dueTodayInr: 269 });
@@ -147,7 +175,7 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
     expect((await quote(vet.token, 'm1', fresh.code)).body.data.promoError.code).toBe('PROMO_NEW_SUBSCRIBERS_ONLY');
     const anyone = await coupon({ newSubscribersOnly: false });
     expect((await quote(vet.token, 'm1', anyone.code)).body.data.promoError).toBeNull();
-  });
+  }, 60_000);
 
   it('rate limit: repeated failed codes lock the user out of promo checks', async () => {
     const { token } = await newUser();
@@ -157,36 +185,71 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
     expect((await quote(token, 'm1')).body.data.promoError).toBeNull(); // plain quotes still work
   });
 
-  it('checkout without a provider: runs the checks, answers 503, writes nothing', async () => {
+  it('checkout without Cashfree keys: answers 503 and writes nothing', async () => {
     const { id, token } = await newUser();
     const c = await coupon({});
-    await http().post('/subscriptions/checkout').set(auth(token)).send({ planCode: 'm12', promoCode: 'NOPE-NOT-REAL' }).expect(422);
     const res = await http().post('/subscriptions/checkout').set(auth(token)).send({ planCode: 'm12', promoCode: c.code }).expect(503);
-    expect(res.body.error.code).toBe('SUBSCRIPTIONS_NOT_CONFIGURED');
+    expect(res.body.error.code).toBe('PAYMENTS_NOT_CONFIGURED');
+    expect((await http().get('/subscriptions/config').expect(200)).body.data).toMatchObject({ enabled: false });
     expect(await ctx.prisma.subscription.count({ where: { userId: id } })).toBe(0);
     expect(await ctx.prisma.couponRedemption.count({ where: { userId: id } })).toBe(0);
   });
 
-  it('checkout with a provider: snapshots prices and reserves the code; per-user limit holds', async () => {
+  it('one-time purchase: Cashfree order for the promo price; paying activates Premium for the plan months, once', async () => {
     provider.on = true;
     const { id, token } = await newUser();
+    await http().post('/subscriptions/checkout').set(auth(token)).send({ planCode: 'm12', promoCode: 'NOPE-NOT-REAL' }).expect(422);
     const c = await coupon({ type: 'FLAT', value: 99, perUserLimit: 1 });
-    const r = (await http().post('/subscriptions/checkout').set(auth(token)).send({ planCode: 'm3', promoCode: c.code }).expect(201)).body.data;
-    expect(r).toMatchObject({ dueTodayInr: 897, mode: 'sandbox' });
-    expect(provider.created.at(-1)).toMatchObject({ firstChargePaise: 89_700, renewalPaise: 99_600, intervalMonths: 3 });
-    const sub = await ctx.prisma.subscription.findUniqueOrThrow({ where: { id: r.subscriptionId } });
-    expect(sub).toMatchObject({ status: 'PENDING', firstChargeInr: 897, renewalPriceInr: 996, couponId: c.id });
+    const o = await checkout(token, 'm3', c.code);
+    expect(o).toMatchObject({ amountPaise: 89_700, planCode: 'm3', months: 3, mode: 'sandbox', paymentSessionId: `session_${o.orderId}` });
+    expect(provider.created.at(-1)).toMatchObject({ orderId: o.orderId, amountPaise: 89_700, returnUrl: 'http://localhost:3000/payment/return?order_id={order_id}' });
+    const sub = await subFor(o.orderId);
+    expect(sub).toMatchObject({ status: 'PENDING', firstChargeInr: 897, couponId: c.id, provider: 'cashfree' });
 
     // The reservation counts against the per-user limit while it's held.
     expect((await quote(token, 'm3', c.code)).body.data.promoError.code).toBe('PROMO_ALREADY_USED');
 
-    // Payment confirmed (webhook path) → redeemed for good, Premium on.
-    await ctx.app.get(SubscriptionsService).activate(sub.id);
-    const red = await ctx.prisma.couponRedemption.findFirstOrThrow({ where: { userId: id } });
-    expect(red.status).toBe('REDEEMED');
-    expect((await http().get('/me').set(auth(token)).expect(200)).body.data.premium).toMatchObject({ planCode: 'm3' });
-    await http().post('/subscriptions/checkout').set(auth(token)).send({ planCode: 'm1' }).expect(409);
-  });
+    // Not paid yet → nothing changes.
+    const pending = (await http().post('/payments/verify').set(auth(token)).send({ orderId: o.orderId }).expect(200)).body.data;
+    expect(pending).toMatchObject({ paid: false, kind: 'premium' });
+    expect((await http().get('/me').set(auth(token)).expect(200)).body.data.premium).toBeNull();
+
+    // Paid → Premium for 3 months, promo redeemed, this month's 100 credits granted.
+    expect(await pay(token, o)).toMatchObject({ paid: true, kind: 'premium', alreadyPaid: false, balance: 100 });
+    const active = await subFor(o.orderId);
+    expect(active.status).toBe('ACTIVE');
+    const months = (active.currentPeriodEnd!.getTime() - active.currentPeriodStart!.getTime()) / 86_400_000;
+    expect(months).toBeGreaterThanOrEqual(89);
+    expect(months).toBeLessThanOrEqual(92);
+    expect((await ctx.prisma.couponRedemption.findFirstOrThrow({ where: { userId: id } })).status).toBe('REDEEMED');
+    const me = (await http().get('/me').set(auth(token)).expect(200)).body.data;
+    expect(me.premium).toEqual({ planCode: 'm3', until: active.currentPeriodEnd!.toISOString() });
+
+    // Verify again: idempotent. Buying again while Premium is live is refused.
+    expect((await http().post('/payments/verify').set(auth(token)).send({ orderId: o.orderId }).expect(200)).body.data).toMatchObject({ paid: true, alreadyPaid: true });
+    expect(await ctx.prisma.creditLedger.count({ where: { userId: id, type: 'SUBSCRIPTION_GRANT' } })).toBe(1);
+    expect((await http().post('/subscriptions/checkout').set(auth(token)).send({ planCode: 'm1' }).expect(409)).body.error.code).toBe('ALREADY_SUBSCRIBED');
+    // No auto-renewal, so nothing to cancel.
+    await http().post('/subscriptions/cancel').set(auth(token)).expect(404);
+  }, 90_000);
+
+  it('a new checkout closes the unpaid one and frees its promo; a late payment for both extends Premium instead of losing money', async () => {
+    provider.on = true;
+    const { id, token } = await newUser();
+    const c = await coupon({ perUserLimit: 1 });
+    const first = await checkout(token, 'm1', c.code);
+    const second = await checkout(token, 'm1', c.code); // allowed: the first reservation was released
+    expect((await subFor(first.orderId)).status).toBe('EXPIRED');
+    expect(await ctx.prisma.couponRedemption.count({ where: { userId: id, status: 'RESERVED' } })).toBe(1);
+
+    // The user paid the first (closed) one anyway, then the second: both count.
+    await pay(token, first);
+    await pay(token, second);
+    const live = await ctx.prisma.subscription.findMany({ where: { userId: id, status: 'ACTIVE' } });
+    expect(live).toHaveLength(1);
+    const days = (live[0].currentPeriodEnd!.getTime() - live[0].currentPeriodStart!.getTime()) / 86_400_000;
+    expect(days).toBeGreaterThanOrEqual(58); // 1 + 1 months
+  }, 90_000);
 
   it('global cap holds under parallel reservations', async () => {
     const c = await coupon({ maxRedemptions: 2 });
@@ -197,7 +260,7 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
       users.map((u) =>
         ctx.prisma
           .$transaction(async (tx) => {
-            const sub = await tx.subscription.create({ data: { userId: u.id, planId: plan.id, provider: 'cashfree', listPriceInr: 369, firstChargeInr: 369, renewalPriceInr: 369 } });
+            const sub = await tx.subscription.create({ data: { userId: u.id, planId: plan.id, provider: 'cashfree', listPriceInr: 369, firstChargeInr: 369 } });
             const r = await promos.reserve(tx, u.id, c.code, plan, sub.id);
             if (!r.ok) throw new Error(r.error.code);
             return true;
@@ -209,14 +272,14 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
     expect(await ctx.prisma.couponRedemption.count({ where: { couponId: c.id } })).toBe(2);
   }, 60_000);
 
-  it('premium: chat is free, 100 tokens granted once per month, cancel keeps access', async () => {
+  it('premium: chat is free, 100 tokens granted once per month', async () => {
     const { id, email, token } = await newUser();
     await http().post('/admin/subscriptions/grant').set(auth(admin)).send({ email, planCode: 'm12' }).expect(201);
     await http().post('/admin/subscriptions/grant').set(auth(admin)).send({ email, planCode: 'm1' }).expect(409);
 
     const me = (await http().get('/me').set(auth(token)).expect(200)).body.data;
     expect(me.creditBalance).toBe(100);
-    expect(me.premium).toMatchObject({ planCode: 'm12', cancelAtPeriodEnd: false });
+    expect(me.premium).toMatchObject({ planCode: 'm12' });
     await http().get('/me').set(auth(token)).expect(200);
     expect(await ctx.prisma.creditLedger.count({ where: { userId: id, type: 'SUBSCRIPTION_GRANT' } })).toBe(1);
 
@@ -234,11 +297,7 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
     });
     expect(chat.body as string).toContain('"charged":0');
     expect(await ctx.prisma.creditLedger.count({ where: { userId: id, type: 'MESSAGE_SPEND' } })).toBe(0);
-
-    const cancelled = (await http().post('/subscriptions/cancel').set(auth(token)).expect(200)).body.data;
-    expect(cancelled).toMatchObject({ status: 'CANCELLED', cancelAtPeriodEnd: true });
-    expect((await http().get('/subscriptions/me').set(auth(token)).expect(200)).body.data).toMatchObject({ status: 'CANCELLED' });
-    await http().post('/subscriptions/cancel').set(auth(token)).expect(404);
+    expect((await http().get('/subscriptions/me').set(auth(token)).expect(200)).body.data).toMatchObject({ status: 'ACTIVE', provider: 'manual' });
   }, 60_000); // many round trips to the shared DB plus the simulated typing delay
 
   it('admin coupons: duplicate codes refused, code normalised, redemptions listed', async () => {

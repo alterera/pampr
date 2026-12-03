@@ -8,7 +8,15 @@ export interface Me {
   creditBalance: number;
   ageConfirmed: boolean;
   /** Set while the user has Premium (active, or cancelled with time left). */
-  premium: { planCode: PlanCode; until: string; cancelAtPeriodEnd: boolean } | null;
+  premium: { planCode: PlanCode; until: string } | null;
+  /** Premium's monthly chat-media unlocks; null without Premium. */
+  mediaAllowance: MediaAllowance | null;
+}
+
+export interface MediaAllowance {
+  limit: number;
+  used: number;
+  remaining: number;
 }
 
 export interface CompanionCard {
@@ -86,9 +94,25 @@ export interface AdminCompanion extends CompanionProfile {
   temperature: number;
   topP: number;
   maxTokens: number;
+  /** NanoGPT chat model override; null = admin default. */
+  llmModel: string | null;
+  /** Character sheet NanoGPT uses to keep generated media on-model. */
+  referenceSheetUrl: string | null;
   isActive: boolean;
   categoryIds: string[];
   _count?: { posts: number };
+}
+
+export type MediaKind = 'IMAGE' | 'VIDEO';
+
+/** A photo/video a companion sent in chat (never includes the private URL). */
+export interface ChatMediaView {
+  id: string;
+  type: MediaKind;
+  caption: string;
+  previewUrl: string | null;
+  unlockPrice: number;
+  unlocked: boolean;
 }
 
 export interface ChatMessageView {
@@ -96,12 +120,69 @@ export interface ChatMessageView {
   role: 'USER' | 'COMPANION';
   content: string;
   createdAt: string;
+  media: ChatMediaView | null;
 }
 
 export interface ChatView {
   companion: CompanionProfile;
   messages: ChatMessageView[];
   balance: number;
+  mediaAllowance: MediaAllowance | null;
+}
+
+export interface ChatMediaUnlockResult {
+  media: ChatMediaView;
+  url: string;
+  expiresIn: number;
+  charged: number;
+  balance: number;
+  allowance: MediaAllowance | null;
+}
+
+// ---------- AI models + media library (admin) ----------
+
+export type ModelKind = 'text' | 'image' | 'video';
+
+export interface CatalogModel {
+  id: string;
+  name: string;
+  priceLabel: string | null;
+  nsfw: boolean;
+  referenceInput: boolean;
+  category: string | null;
+  resolutions: string[];
+  durations: number[];
+}
+
+export interface AiSettings {
+  chatModel: string | null;
+  summaryModel: string | null;
+  imageModel: string;
+  videoModel: string;
+  envChatModel: string | null;
+  envSummaryModel: string | null;
+}
+
+export interface AdminMedia {
+  id: string;
+  companionId: string;
+  type: MediaKind;
+  source: 'UPLOAD' | 'GENERATED';
+  status: 'GENERATING' | 'READY' | 'FAILED';
+  caption: string;
+  tags: string[];
+  unlockPrice: number;
+  previewUrl: string | null;
+  /** Signed URL of the original (15 min), for review. */
+  mediaUrl: string | null;
+  prompt: string | null;
+  model: string | null;
+  sourceMediaId: string | null;
+  error: string | null;
+  isLive: boolean;
+  sentCount: number;
+  unlockCount: number;
+  createdAt: string;
 }
 
 // ---------- Premium subscriptions ----------
@@ -132,10 +213,10 @@ export interface Quote {
   promo: { code: string; description: string; discountInr: number } | null;
   promoError: PromoError | null;
   dueTodayInr: number;
-  renewalPriceInr: number;
   intervalMonths: number;
 }
 
+/** CANCELLED only appears on legacy rows from the old recurring design. */
 export type SubscriptionStatus = 'PENDING' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
 
 export interface MySubscription {
@@ -144,10 +225,8 @@ export interface MySubscription {
   plan: SubscriptionPlan;
   provider: string;
   firstChargeInr: number;
-  renewalPriceInr: number;
   currentPeriodStart: string | null;
   currentPeriodEnd: string | null;
-  cancelAtPeriodEnd: boolean;
   createdAt: string;
 }
 

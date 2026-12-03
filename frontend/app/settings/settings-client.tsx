@@ -1,6 +1,6 @@
 'use client';
 
-import { Coins, Crown, Loader2, Mail, Sparkles } from 'lucide-react';
+import { Coins, Crown, Mail, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { use, useEffect, useState, type ReactNode } from 'react';
 import { browser } from 'react-dom';
@@ -28,31 +28,15 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Settings() {
-  const { me, call, refreshMe, openPurchase } = useApp();
+  const { me, call, openPurchase } = useApp();
   const [sub, setSub] = useState<MySubscription | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => {
     call<MySubscription | null>('/subscriptions/me')
       .then(setSub)
       .catch((e: Error) => setError(e.message));
   }, [call]);
-
-  async function cancel() {
-    setCancelling(true);
-    setError(null);
-    try {
-      setSub(await call<MySubscription>('/subscriptions/cancel', { method: 'POST' }));
-      setConfirming(false);
-      await refreshMe();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not cancel. Please try again.');
-    } finally {
-      setCancelling(false);
-    }
-  }
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-5">
@@ -87,51 +71,40 @@ function Settings() {
                 <div>
                   <p className="font-semibold text-white">Premium · {sub.plan.label}</p>
                   <p className="text-sm text-zinc-400">
-                    {inr(sub.renewalPriceInr)} every {sub.plan.intervalMonths === 1 ? 'month' : `${sub.plan.intervalMonths} months`}
+                    {sub.provider === 'manual' ? 'Granted by Pampr' : `Paid ${inr(sub.firstChargeInr)} once`}
                   </p>
                 </div>
               </div>
-              <StatusPill cancelled={sub.status === 'CANCELLED'} />
+              <span className="rounded-full bg-emerald-400/15 px-2.5 py-1 text-xs font-semibold text-emerald-300">Active</span>
             </div>
 
             {sub.currentPeriodEnd && (
               <p className="rounded-2xl bg-white/5 p-3 text-sm text-zinc-300">
-                {sub.status === 'CANCELLED' ? (
-                  <>
-                    Your subscription is cancelled. Premium stays active until <strong className="text-white">{formatDate(sub.currentPeriodEnd)}</strong>, and you won’t be charged again.
-                  </>
-                ) : (
-                  <>
-                    Next renewal on <strong className="text-white">{formatDate(sub.currentPeriodEnd)}</strong>.
-                  </>
-                )}
+                Premium is active until <strong className="text-white">{formatDate(sub.currentPeriodEnd)}</strong>. It doesn’t renew automatically, so you’ll never be
+                charged again without choosing to.{' '}
+                <Link href="/pricing" className="font-medium text-rose-300 hover:text-rose-200">
+                  See plans
+                </Link>
               </p>
             )}
 
-            {sub.status === 'ACTIVE' &&
-              (confirming ? (
-                <div className="flex flex-col gap-3 rounded-2xl border border-red-500/30 bg-red-500/5 p-4">
-                  <p className="text-sm text-zinc-200">
-                    Cancel Premium? You keep every benefit until {sub.currentPeriodEnd ? formatDate(sub.currentPeriodEnd) : 'the end of this period'}, then your plan won’t renew.
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      onClick={cancel}
-                      disabled={cancelling}
-                      className="flex items-center gap-2 rounded-full bg-red-500/90 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
-                    >
-                      {cancelling && <Loader2 className="size-4 animate-spin" />} Yes, cancel subscription
-                    </button>
-                    <button onClick={() => setConfirming(false)} className="rounded-full px-4 py-2 text-sm font-semibold text-zinc-300 hover:bg-white/10">
-                      Keep Premium
-                    </button>
-                  </div>
+            {me?.mediaAllowance && (
+              <div className="flex flex-col gap-2 rounded-2xl bg-white/5 p-3">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-zinc-300">Photo &amp; video unlocks this month</span>
+                  <span className="font-semibold text-white">
+                    {me.mediaAllowance.remaining} of {me.mediaAllowance.limit} left
+                  </span>
                 </div>
-              ) : (
-                <button onClick={() => setConfirming(true)} className="w-fit text-sm font-medium text-zinc-400 underline-offset-4 hover:text-red-300 hover:underline">
-                  Cancel subscription
-                </button>
-              ))}
+                <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-amber-300 to-amber-500"
+                    style={{ width: `${me.mediaAllowance.limit ? (me.mediaAllowance.remaining / me.mediaAllowance.limit) * 100 : 0}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
           </div>
         )}
       </Section>
@@ -154,13 +127,5 @@ function Settings() {
         </div>
       </Section>
     </div>
-  );
-}
-
-function StatusPill({ cancelled }: { cancelled: boolean }) {
-  return cancelled ? (
-    <span className="rounded-full bg-amber-400/10 px-2.5 py-1 text-xs font-semibold text-amber-300">Cancelled</span>
-  ) : (
-    <span className="rounded-full bg-emerald-400/10 px-2.5 py-1 text-xs font-semibold text-emerald-300">Active</span>
   );
 }

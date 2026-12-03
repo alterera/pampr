@@ -12,6 +12,15 @@ export const checkoutSchema = quoteSchema;
 
 export const billingUpdateSchema = z.object({ basePriceInr: z.number().int().min(1).max(100_000) });
 
+/** Chat media: Premium monthly allowance + default unlock prices for new library items. */
+export const mediaBillingUpdateSchema = z
+  .object({
+    premiumMonthlyMedia: z.number().int().min(0).max(10_000),
+    defaultImageUnlockPrice: z.number().int().min(0).max(10_000),
+    defaultVideoUnlockPrice: z.number().int().min(0).max(10_000),
+  })
+  .partial();
+
 export const planUpdateSchema = z
   .object({
     priceInr: z.number().int().min(1).max(1_200_000),

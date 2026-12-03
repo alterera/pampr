@@ -1,13 +1,10 @@
-import { ConflictException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { ConflictException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { AppError } from '../common/errors.js';
-import type { Env } from '../config/env.js';
 import { Prisma, type Subscription, type SubscriptionPlan } from '../generated/prisma/client.js';
 import { PrismaService, type Tx } from '../prisma/prisma.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 import { addMonths, type PlanCode, toPlanView } from './pricing.js';
 import { promoAppError, PromoService, type PromoError } from './promo.service.js';
-import { SubscriptionProvider } from './subscription-provider.js';
 
 /** Statuses that can still carry access (until currentPeriodEnd). */
 const LIVE = ['ACTIVE', 'CANCELLED'] as const;
@@ -17,7 +14,6 @@ export interface Quote {
   promo: { code: string; description: string; discountInr: number } | null;
   promoError: PromoError | null;
   dueTodayInr: number;
-  renewalPriceInr: number;
   intervalMonths: number;
 }
 
@@ -28,24 +24,23 @@ export function toSubscriptionView(s: Subscription & { plan: SubscriptionPlan },
     plan: toPlanView(s.plan, basePriceInr),
     provider: s.provider,
     firstChargeInr: s.firstChargeInr,
-    renewalPriceInr: s.renewalPriceInr,
     currentPeriodStart: s.currentPeriodStart,
     currentPeriodEnd: s.currentPeriodEnd,
-    cancelAtPeriodEnd: s.cancelAtPeriodEnd,
     createdAt: s.createdAt,
   };
 }
 
+/**
+ * Premium = a one-time purchase of N months, paid through the same Cashfree order flow as
+ * credit packs (PaymentsService.createPlanOrder → fulfil → activate). No auto-renewal:
+ * access simply ends at currentPeriodEnd and the user can buy again.
+ */
 @Injectable()
 export class SubscriptionsService {
-  private readonly logger = new Logger(SubscriptionsService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly wallet: WalletService,
     private readonly promos: PromoService,
-    private readonly provider: SubscriptionProvider,
-    private readonly config: ConfigService<Env, true>,
   ) {}
 
   // ---------- Plans ----------
@@ -53,6 +48,21 @@ export class SubscriptionsService {
   async basePrice(db: PrismaService | Tx = this.prisma): Promise<number> {
     const s = await db.billingSettings.findUnique({ where: { id: 1 } });
     return s?.basePriceInr ?? 369;
+  }
+
+  /** Chat media settings (Premium allowance + default unlock prices). */
+  async mediaBilling(db: PrismaService | Tx = this.prisma) {
+    const s = await db.billingSettings.findUnique({ where: { id: 1 } });
+    return {
+      premiumMonthlyMedia: s?.premiumMonthlyMedia ?? 20,
+      defaultImageUnlockPrice: s?.defaultImageUnlockPrice ?? 5,
+      defaultVideoUnlockPrice: s?.defaultVideoUnlockPrice ?? 15,
+    };
+  }
+
+  async updateMediaBilling(input: { premiumMonthlyMedia?: number; defaultImageUnlockPrice?: number; defaultVideoUnlockPrice?: number }) {
+    await this.prisma.billingSettings.upsert({ where: { id: 1 }, create: { id: 1, ...input }, update: input });
+    return this.mediaBilling();
   }
 
   async listPlans(includeInactive = false) {
@@ -67,10 +77,6 @@ export class SubscriptionsService {
     const plan = await this.prisma.subscriptionPlan.findUnique({ where: { code } });
     if (!plan || (activeOnly && !plan.isActive)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Plan not found.' });
     return plan;
-  }
-
-  publicConfig() {
-    return { enabled: this.provider.configured, ...this.provider.clientConfig };
   }
 
   // ---------- Quote & checkout ----------
@@ -91,79 +97,81 @@ export class SubscriptionsService {
       promo,
       promoError,
       dueTodayInr: plan.priceInr - (promo?.discountInr ?? 0),
-      renewalPriceInr: plan.priceInr,
       intervalMonths: plan.intervalMonths,
     };
   }
 
   /**
-   * Starts a subscription. Every check runs first (plan, promo, existing subscription);
-   * with no provider configured it then answers 503 without writing anything.
+   * Step 1 of a Premium purchase: checks plan, promo and existing Premium, then creates a
+   * PENDING subscription with the price snapshot and reserves the promo. Earlier unpaid
+   * checkouts of this user are closed (their promo slots freed). PaymentsService then opens
+   * the Cashfree order for `firstChargeInr`.
    */
-  async checkout(user: { id: string; email: string }, planCode: PlanCode, promoCode?: string) {
-    await this.expireStale(user.id);
-    if (await this.findLive(user.id)) throw new AppError('ALREADY_SUBSCRIBED', 'You already have an active Premium subscription.', HttpStatus.CONFLICT);
+  async startPurchase(userId: string, planCode: PlanCode, promoCode?: string, provider = 'cashfree') {
+    await this.expireStale(userId);
+    if (await this.findLive(userId)) throw new AppError('ALREADY_SUBSCRIBED', 'You already have Premium. You can buy again when it ends.', HttpStatus.CONFLICT);
 
-    const q = await this.quote(user.id, planCode, promoCode);
+    // Close earlier unpaid checkouts first, so retrying with the same promo isn't "already used".
+    // (A late payment for a closed one still activates: see activate().)
+    await this.prisma.$transaction(async (tx) => {
+      const stale = await tx.subscription.findMany({ where: { userId, status: 'PENDING' }, select: { id: true } });
+      for (const s of stale) await this.promos.release(tx, s.id);
+      if (stale.length) await tx.subscription.updateMany({ where: { id: { in: stale.map((s) => s.id) } }, data: { status: 'EXPIRED' } });
+    });
+
+    const q = await this.quote(userId, planCode, promoCode);
     if (q.promoError) throw promoAppError(q.promoError);
-    if (!this.provider.configured) {
-      throw new AppError('SUBSCRIPTIONS_NOT_CONFIGURED', 'Subscription checkout opens soon.', HttpStatus.SERVICE_UNAVAILABLE);
-    }
-
     const plan = await this.findPlan(planCode);
-    const sub = await this.prisma.$transaction(async (tx) => {
+
+    return this.prisma.$transaction(async (tx) => {
       const created = await tx.subscription.create({
-        data: {
-          userId: user.id,
-          planId: plan.id,
-          provider: this.provider.name,
-          listPriceInr: q.plan.listPriceInr,
-          firstChargeInr: q.dueTodayInr,
-          renewalPriceInr: plan.priceInr,
-        },
+        data: { userId, planId: plan.id, provider, listPriceInr: q.plan.listPriceInr, firstChargeInr: q.dueTodayInr },
+        include: { plan: true },
       });
       if (promoCode) {
-        const r = await this.promos.reserve(tx, user.id, promoCode, plan, created.id);
+        const r = await this.promos.reserve(tx, userId, promoCode, plan, created.id);
         if (!r.ok) throw promoAppError(r.error); // rolls back the subscription row
         await tx.subscription.update({ where: { id: created.id }, data: { couponId: r.coupon.id } });
       }
       return created;
     });
+  }
 
-    try {
-      const appUrl = this.config.get('APP_URL', { infer: true }).replace(/\/+$/, '');
-      const r = await this.provider.createSubscription({
-        subscriptionId: sub.id,
-        providerPlanId: plan.providerPlanId,
-        intervalMonths: plan.intervalMonths,
-        firstChargePaise: sub.firstChargeInr * 100,
-        renewalPaise: sub.renewalPriceInr * 100,
-        customerId: `u_${user.id.replace(/-/g, '')}`,
-        customerEmail: user.email,
-        returnUrl: `${appUrl}/payment/return?subscription_id=${sub.id}`,
-      });
-      await this.prisma.subscription.update({ where: { id: sub.id }, data: { providerSubscriptionId: r.providerSubscriptionId } });
-      return { subscriptionId: sub.id, sessionId: r.sessionId, ...this.provider.clientConfig, dueTodayInr: sub.firstChargeInr };
-    } catch (e) {
-      await this.prisma.subscription.update({ where: { id: sub.id }, data: { status: 'EXPIRED' } });
-      await this.promos.release(this.prisma, sub.id);
-      throw e;
-    }
+  /** The Cashfree order could not be created: close the checkout and free the promo. */
+  async abandonPurchase(subscriptionId: string) {
+    await this.prisma.subscription.updateMany({ where: { id: subscriptionId, status: 'PENDING' }, data: { status: 'EXPIRED' } });
+    await this.promos.release(this.prisma, subscriptionId);
   }
 
   /**
-   * The one path that turns a subscription on: future Cashfree webhooks and admin grants
-   * both call it. Starts the period, confirms the promo redemption, grants this month's credits.
+   * The one path that turns Premium on: paid Cashfree orders and admin grants both call it.
+   * Starts the period, confirms the promo redemption. Idempotent (a purchase activates once).
+   * If the user already has live Premium (e.g. paid twice in two tabs), the paid months are
+   * added to the live one instead, so no payment is lost.
+   * Pass `tx` to run inside the caller's transaction; the monthly credits are then granted
+   * by the caller after commit (ensureMonthlyGrant).
    */
   async activate(subscriptionId: string, tx?: Tx) {
     const run = async (db: Tx) => {
       const sub = await db.subscription.findUniqueOrThrow({ where: { id: subscriptionId }, include: { plan: true } });
-      if (sub.status === 'ACTIVE') return sub;
-      const start = new Date();
+      if (sub.currentPeriodStart) return sub; // already activated once
       await this.promos.redeem(db, sub.id);
+      const now = new Date();
+      const live = await db.subscription.findFirst({
+        where: { userId: sub.userId, id: { not: sub.id }, status: { in: [...LIVE] }, currentPeriodEnd: { gt: now } },
+        include: { plan: true },
+      });
+      if (live) {
+        await db.subscription.update({ where: { id: sub.id }, data: { status: 'EXPIRED', currentPeriodStart: now, currentPeriodEnd: now } });
+        return db.subscription.update({
+          where: { id: live.id },
+          data: { currentPeriodEnd: addMonths(live.currentPeriodEnd!, sub.plan.intervalMonths) },
+          include: { plan: true },
+        });
+      }
       return db.subscription.update({
         where: { id: sub.id },
-        data: { status: 'ACTIVE', currentPeriodStart: start, currentPeriodEnd: addMonths(start, sub.plan.intervalMonths) },
+        data: { status: 'ACTIVE', currentPeriodStart: now, currentPeriodEnd: addMonths(now, sub.plan.intervalMonths) },
         include: { plan: true },
       });
     };
@@ -174,7 +182,7 @@ export class SubscriptionsService {
 
   // ---------- The user's subscription ----------
 
-  /** Live = active or cancelled-but-paid-up, with time left. */
+  /** Live = paid with time left (ACTIVE, or legacy CANCELLED rows). */
   findLive(userId: string) {
     return this.prisma.subscription.findFirst({
       where: { userId, status: { in: [...LIVE] }, currentPeriodEnd: { gt: new Date() } },
@@ -192,25 +200,37 @@ export class SubscriptionsService {
     return sub ? toSubscriptionView(sub, await this.basePrice()) : null;
   }
 
+  /**
+   * Start of the user's current Premium month (multi-month plans are split into
+   * monthly slices, the same arithmetic as ensureMonthlyGrant). null = not Premium.
+   */
+  async currentMonthStart(userId: string, db: PrismaService | Tx = this.prisma): Promise<Date | null> {
+    const sub = await db.subscription.findFirst({
+      where: { userId, status: { in: [...LIVE] }, currentPeriodEnd: { gt: new Date() } },
+      orderBy: { currentPeriodEnd: 'desc' },
+    });
+    if (!sub?.currentPeriodStart) return null;
+    const now = new Date();
+    let start = sub.currentPeriodStart;
+    for (let m = 1; addMonths(sub.currentPeriodStart, m) <= now; m++) start = addMonths(sub.currentPeriodStart, m);
+    return start;
+  }
+
+  /** Premium chat-media allowance for the current month; null when not Premium. */
+  async mediaAllowance(userId: string, db: PrismaService | Tx = this.prisma) {
+    const since = await this.currentMonthStart(userId, db);
+    if (!since) return null;
+    const [{ premiumMonthlyMedia: limit }, used] = await Promise.all([
+      this.mediaBilling(db),
+      db.chatMediaUnlock.count({ where: { userId, paidWith: 'ALLOWANCE', createdAt: { gte: since } } }),
+    ]);
+    return { limit, used, remaining: Math.max(0, limit - used) };
+  }
+
   /** Compact entitlement summary for /me. */
   async premiumSummary(userId: string) {
     const sub = await this.findLive(userId);
-    return sub ? { planCode: sub.plan.code, until: sub.currentPeriodEnd!, cancelAtPeriodEnd: sub.cancelAtPeriodEnd } : null;
-  }
-
-  /** Stops renewals. Access continues until the end of the paid period. */
-  async cancel(userId: string) {
-    const sub = await this.findLive(userId);
-    if (!sub || sub.status !== 'ACTIVE') throw new NotFoundException({ code: 'NOT_FOUND', message: 'No active subscription to cancel.' });
-    if (sub.provider === this.provider.name && sub.providerSubscriptionId && this.provider.configured) {
-      await this.provider.cancelSubscription(sub.providerSubscriptionId);
-    }
-    const updated = await this.prisma.subscription.update({
-      where: { id: sub.id },
-      data: { status: 'CANCELLED', cancelAtPeriodEnd: true },
-      include: { plan: true },
-    });
-    return toSubscriptionView(updated, await this.basePrice());
+    return sub ? { planCode: sub.plan.code, until: sub.currentPeriodEnd! } : null;
   }
 
   /** Marks finished periods EXPIRED so the one-live-subscription index stays accurate. */
@@ -314,7 +334,7 @@ export class SubscriptionsService {
     const base = await this.basePrice();
     try {
       const sub = await this.prisma.subscription.create({
-        data: { userId: user.id, planId: plan.id, provider: 'manual', listPriceInr: base * plan.intervalMonths, firstChargeInr: plan.priceInr, renewalPriceInr: plan.priceInr },
+        data: { userId: user.id, planId: plan.id, provider: 'manual', listPriceInr: base * plan.intervalMonths, firstChargeInr: plan.priceInr },
       });
       const active = await this.activate(sub.id);
       return toSubscriptionView(active, base);
@@ -329,12 +349,9 @@ export class SubscriptionsService {
   async revoke(id: string) {
     const sub = await this.prisma.subscription.findUnique({ where: { id } });
     if (!sub) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Subscription not found.' });
-    if (sub.provider === this.provider.name && sub.providerSubscriptionId && this.provider.configured) {
-      await this.provider.cancelSubscription(sub.providerSubscriptionId).catch((e: unknown) => this.logger.error(`provider cancel failed: ${String(e)}`));
-    }
     const updated = await this.prisma.subscription.update({
       where: { id },
-      data: { status: 'EXPIRED', currentPeriodEnd: new Date(), cancelAtPeriodEnd: true },
+      data: { status: 'EXPIRED', currentPeriodEnd: new Date() },
       include: { plan: true },
     });
     await this.promos.release(this.prisma, id);

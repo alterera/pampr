@@ -3,6 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Env } from '../config/env.js';
 
+const BUCKET_FILE_LIMIT = '50MB';
+const BUCKET_FILE_LIMIT_BYTES = 50 * 1024 * 1024;
+
 /**
  * Two buckets:
  *  - public:  free media, blurred previews, profile/cover photos (permanent public URLs)
@@ -40,13 +43,14 @@ export class StorageService implements OnModuleInit {
     ] as const) {
       const b = existing.get(name);
       if (!b) {
-        const { error: e } = await this.client.storage.createBucket(name, { public: isPublic, fileSizeLimit: '20MB' });
+        const { error: e } = await this.client.storage.createBucket(name, { public: isPublic, fileSizeLimit: BUCKET_FILE_LIMIT });
         if (e) throw e;
         this.logger.log(`Created ${isPublic ? 'public' : 'private'} bucket "${name}"`);
-      } else if (b.public !== isPublic) {
-        const { error: e } = await this.client.storage.updateBucket(name, { public: isPublic });
+      } else if (b.public !== isPublic || b.file_size_limit !== BUCKET_FILE_LIMIT_BYTES) {
+        // Visibility must be right; the size limit was raised from 20 MB for chat videos.
+        const { error: e } = await this.client.storage.updateBucket(name, { public: isPublic, fileSizeLimit: BUCKET_FILE_LIMIT });
         if (e) throw e;
-        this.logger.warn(`Bucket "${name}" visibility corrected to ${isPublic ? 'public' : 'private'}`);
+        if (b.public !== isPublic) this.logger.warn(`Bucket "${name}" visibility corrected to ${isPublic ? 'public' : 'private'}`);
       }
     }
   }
@@ -61,17 +65,18 @@ export class StorageService implements OnModuleInit {
     return path;
   }
 
-  async signedUrl(path: string): Promise<string> {
-    const { data, error } = await this.client.storage.from(this.privateBucket).createSignedUrl(path, this.signedUrlTtl);
+  /** ttl defaults to SIGNED_URL_TTL_SECONDS; videos pass a longer one so playback doesn't break mid-stream. */
+  async signedUrl(path: string, ttl = this.signedUrlTtl): Promise<string> {
+    const { data, error } = await this.client.storage.from(this.privateBucket).createSignedUrl(path, ttl);
     if (error) throw error;
     return data.signedUrl;
   }
 
   /** Batch version for feeds; returns a map path → signed URL. */
-  async signedUrls(paths: string[]): Promise<Map<string, string>> {
+  async signedUrls(paths: string[], ttl = this.signedUrlTtl): Promise<Map<string, string>> {
     const out = new Map<string, string>();
     if (paths.length === 0) return out;
-    const { data, error } = await this.client.storage.from(this.privateBucket).createSignedUrls(paths, this.signedUrlTtl);
+    const { data, error } = await this.client.storage.from(this.privateBucket).createSignedUrls(paths, ttl);
     if (error) throw error;
     for (const item of data) if (item.path && item.signedUrl) out.set(item.path, item.signedUrl);
     return out;

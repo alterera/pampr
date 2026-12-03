@@ -7,8 +7,9 @@ import { useParams } from 'next/navigation';
 import { use, useCallback, useEffect, useState } from 'react';
 import { browser } from 'react-dom';
 import { AppShell } from '@/components/app-shell';
-import { Modal } from '@/components/modal';
+import { MediaViewer, type ViewerItem } from '@/components/media-viewer';
 import { useApp } from '@/components/providers';
+import { Toast, useToast } from '@/components/toast';
 import type { CompanionProfile, PostView, UnlockResult } from '@/lib/types';
 
 export function ProfileClient() {
@@ -27,19 +28,13 @@ function Profile() {
   const [posts, setPosts] = useState<PostView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState<string | null>(null);
-  const [viewer, setViewer] = useState<{ post: PostView; url: string | null } | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<ViewerItem | null>(null);
+  const [toast, setToast] = useToast();
 
   useEffect(() => {
     call<CompanionProfile>(`/companions/${id}`).then(setCompanion).catch((e: Error) => setError(e.message));
     call<PostView[]>(`/companions/${id}/posts`).then(setPosts).catch((e: Error) => setError(e.message));
   }, [call, id]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3000);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   const unlock = useCallback(
     (post: PostView) => {
@@ -50,7 +45,7 @@ function Profile() {
           setPosts((ps) => ps?.map((p) => (p.id === post.id ? res.post : p)) ?? ps);
           setBalance(res.balance);
           setToast(res.alreadyUnlocked ? 'Already unlocked' : `Unlocked for ${res.charged} credits`);
-          setViewer({ post: res.post, url: res.post.mediaUrl });
+          setViewer(postItem(res.post, res.post.mediaUrl));
         } catch (e) {
           const msg = handleError(e, run);
           if (msg) setToast(msg);
@@ -60,23 +55,23 @@ function Profile() {
       };
       requireAge(run);
     },
-    [call, requireAge, setBalance, handleError],
+    [call, requireAge, setBalance, handleError, setToast],
   );
 
   /** Signed URLs live 60s, so fetch a fresh one each time an unlocked post is opened. */
   const open = useCallback(
     async (post: PostView) => {
-      if (post.visibility === 'FREE') return setViewer({ post, url: post.mediaUrl });
-      setViewer({ post, url: null });
+      if (post.visibility === 'FREE') return setViewer(postItem(post, post.mediaUrl));
+      setViewer(postItem(post, null));
       try {
         const res = await call<{ mediaUrl: string }>(`/posts/${post.id}/media`);
-        setViewer({ post, url: res.mediaUrl });
+        setViewer(postItem(post, res.mediaUrl));
       } catch (e) {
         setViewer(null);
         setToast(handleError(e));
       }
     },
-    [call, handleError],
+    [call, handleError, setToast],
   );
 
   if (error) return <p className="rounded-xl bg-red-500/10 p-4 text-sm text-red-300">{error}</p>;
@@ -161,19 +156,12 @@ function Profile() {
         ))}
       </section>
 
-      <Modal open={!!viewer} onClose={() => setViewer(null)} wide>
-        {viewer && (
-          <div className="flex flex-col gap-3">
-            <div className="flex aspect-[4/5] max-h-[70vh] items-center justify-center overflow-hidden rounded-2xl bg-black">
-              {viewer.url ? <img src={viewer.url} alt={viewer.post.caption} className="size-full object-contain" /> : <div className="size-8 animate-spin rounded-full border-2 border-rose-500 border-t-transparent" />}
-            </div>
-            <p className="text-sm text-zinc-200">{viewer.post.caption}</p>
-            {viewer.post.visibility !== 'FREE' && <p className="text-xs text-zinc-500">Private link, expires in 60 seconds.</p>}
-          </div>
-        )}
-      </Modal>
-
-      {toast && <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-white px-4 py-2 text-sm font-medium text-zinc-900 shadow-xl">{toast}</div>}
+      <MediaViewer item={viewer} onClose={() => setViewer(null)} />
+      <Toast message={toast} />
     </div>
   );
+}
+
+function postItem(post: PostView, url: string | null): ViewerItem {
+  return { type: post.mediaType, caption: post.caption, url, note: post.visibility !== 'FREE' ? 'Private link, expires in 60 seconds.' : undefined };
 }

@@ -38,8 +38,7 @@ export function OrderSummary({ quote, quoting, appliedCode, onApply, onRemove, o
             <dd className="text-2xl font-bold tracking-tight text-white">{inr(quote.dueTodayInr)}</dd>
           </div>
           <p className="text-xs text-zinc-400">
-            Then {inr(quote.renewalPriceInr)} every {quote.intervalMonths === 1 ? 'month' : `${quote.intervalMonths} months`} until you cancel.
-            {quote.promo && ' Promo applies to the first payment only.'}
+            One-time payment for {quote.intervalMonths === 1 ? '1 month' : `${quote.intervalMonths} months`} of Premium. No auto-renewal: buy again whenever you like.
           </p>
         </dl>
       ) : (
@@ -65,10 +64,10 @@ export function OrderSummary({ quote, quoting, appliedCode, onApply, onRemove, o
 
       <div className="flex flex-col gap-1.5 text-xs text-zinc-500">
         <p className="flex items-center gap-1.5">
-          <Lock className="size-3.5" /> Secure payment via Cashfree · UPI Autopay, cards
+          <Lock className="size-3.5" /> Secure payment via Cashfree · UPI, cards, netbanking
         </p>
         <p>Charge shown as ‘{STATEMENT_DESCRIPTOR}’ on your bank statement</p>
-        <p>Cancel subscription at any time in Settings</p>
+        <p>Nothing is charged automatically later</p>
       </div>
     </div>
   );

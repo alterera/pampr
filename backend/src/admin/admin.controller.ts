@@ -77,7 +77,7 @@ export class AdminController {
     return this.admin.updateCategory(id, parseInput(categoryUpdateSchema, body));
   }
 
-  /** multipart/form-data: file=<image>; ?kind=profile|cover */
+  /** multipart/form-data: file=<image>; ?kind=profile|cover|reference */
   @Post('companions/:id/photo')
   @UseInterceptors(upload)
   setPhoto(@Param('id', uuid) id: string, @Query('kind') kind: unknown, @UploadedFile() file?: UploadedImage) {

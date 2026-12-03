@@ -8,6 +8,7 @@ import { ChatModule } from './chat/chat.module.js';
 import { EnvelopeInterceptor, ErrorFilter } from './common/response.js';
 import { validateEnv } from './config/env.js';
 import { HealthController } from './health.controller.js';
+import { MediaModule } from './media/media.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RedisModule } from './redis/redis.module.js';
@@ -30,6 +31,7 @@ import { WalletModule } from './wallet/wallet.module.js';
     PaymentsModule,
     SubscriptionsModule,
     AdminModule,
+    MediaModule,
   ],
   controllers: [HealthController],
   providers: [
