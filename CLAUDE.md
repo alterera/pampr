@@ -1,8 +1,14 @@
 # Pampr monorepo
 
-- `backend/`: NestJS, Prisma and Postgres (Supabase). Deployed to a VPS.
-- `frontend/`: Next.js app. Deployed to Vercel. Also read `frontend/AGENTS.md` before editing it.
-- `landing/`: Next.js marketing site. Deployed to Vercel.
+pnpm workspaces + Turborepo. Use `pnpm`, never `npm`. Run tasks from the root: `pnpm dev`, `pnpm build`, `pnpm lint`, `pnpm typecheck`, `pnpm test`.
+
+- `apps/api/`: NestJS, Prisma and Postgres (Supabase). Deployed to a VPS as a Docker container.
+- `apps/web/`: Next.js app. Deployed to Vercel. Also read `apps/web/AGENTS.md` before editing it.
+- `apps/landing/`: Next.js marketing site. Deployed to Vercel.
+- `packages/contracts/`: API response types shared by `apps/api` and `apps/web`. Change a response shape here and in the API together.
+- `packages/tsconfig/`: base TypeScript config for the Next.js apps.
+
+Versions used by both Next.js apps live in the `catalog` in `pnpm-workspace.yaml`.
 
 ## Architecture Tracking Rule (strict)
 
@@ -26,7 +32,7 @@ A task is not done while `ARCHITECTURE.md` still describes the old state.
 
 ### 3. Conflict detection when replacing a system
 When a new system replaces an old one (for example, credits replaced by subscriptions):
-- Search **both** `frontend/` and `backend/`, plus `landing/` for copy. Include:
+- Search **both** `apps/web/` and `apps/api/`, plus `packages/contracts/`, and `apps/landing/` for copy. Include:
   - code, Prisma schema and migrations
   - environment variables and `.env.example`
   - tests

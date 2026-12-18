@@ -1,0 +1,21 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Versions shared by more than one workspace. Change them here, once.
+catalog:
+  '@tailwindcss/turbopack': 4.3.3
+  '@types/react': ^19
+  '@types/react-dom': ^19
+  eslint: ^9
+  eslint-config-next: 16.4.6
+  lucide-react: ^1.78.0
+  next: 16.4.6
+  react: 19.3.0
+  react-dom: 19.3.0
+  tailwindcss: 4.3.3
+
+# Packages allowed to run install scripts (pnpm blocks them by default).
+onlyBuiltDependencies:
+  - '@prisma/engines'
+  - prisma

@@ -1,13 +1,18 @@
 name: Deploy Backend
 
-# Quick in-place deploy for testing: build on the runner, copy to /var/www/pampr/api,
-# install runtime deps and (re)start PM2 there. No release folders, no rollback.
-# Secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY (optional: VPS_PORT, DIRECT_URL for migrations).
+# Builds the API's Docker image, pushes it to GHCR and restarts the container on the VPS.
+# The frontend and landing sites are NOT deployed here: Vercel watches the repo itself.
+# Secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY (optional: VPS_PORT). App secrets stay in the VPS .env.
 on:
   push:
     branches: [main]
     paths:
-      - 'backend/**'
+      - 'apps/api/**'
+      - 'packages/contracts/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.dockerignore'
       - '.github/workflows/deploy-backend.yml'
   workflow_dispatch:
 
@@ -15,62 +20,76 @@ concurrency:
   group: deploy-backend
   cancel-in-progress: false
 
-defaults:
-  run:
-    working-directory: backend
+permissions:
+  contents: read
+  packages: write
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       APP_DIR: /var/www/pampr/api
+      API_IMAGE: ghcr.io/${{ github.repository }}/api:${{ github.sha }}
+      MIGRATE_IMAGE: ghcr.io/${{ github.repository }}/api-migrate:${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Install
-        run: npm ci --no-audit --no-fund
+      - name: Build and push the API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: api
+          push: true
+          provenance: false
+          tags: ${{ env.API_IMAGE }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
 
-      - name: Generate Prisma client
-        run: npx prisma generate
-        env:
-          # generate does not connect; prisma.config.ts just needs a value.
-          DIRECT_URL: postgresql://user:pass@localhost:5432/postgres
-
-      - name: Build
-        run: npm run build
-
-      # Runs only when the DIRECT_URL secret is set; otherwise apply migrations by hand.
-      - name: Apply database migrations
-        run: |
-          if [ -z "$DIRECT_URL" ]; then echo "DIRECT_URL secret not set: skipping migrations"; exit 0; fi
-          npx prisma migrate deploy
-        env:
-          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+      - name: Build and push the migration image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: migrate
+          push: true
+          provenance: false
+          tags: ${{ env.MIGRATE_IMAGE }}
+          cache-from: type=gha,scope=migrate
+          cache-to: type=gha,scope=migrate,mode=max
 
       - name: Configure SSH
         env:
           SSH_HOST: ${{ secrets.VPS_HOST }}
           SSH_PORT: ${{ secrets.VPS_PORT || '22' }}
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
 
-      # One SSH connection: stream dist + deploy scripts + package files, then run the deploy script.
-      - name: Upload and deploy
+      - name: Deploy on the VPS
         env:
           SSH_HOST: ${{ secrets.VPS_HOST }}
           SSH_USER: ${{ secrets.VPS_USER }}
           SSH_PORT: ${{ secrets.VPS_PORT || '22' }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }} # expires when this job ends
         run: |
-          tar -czf - dist deploy package.json package-lock.json \
-            | ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" -o BatchMode=yes "$SSH_USER@$SSH_HOST" \
-                "set -e; mkdir -p '$APP_DIR'; rm -rf '$APP_DIR/dist'; tar -xzf - -C '$APP_DIR'; bash '$APP_DIR/deploy/remote-deploy.sh'"
+          vps() { ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" -o BatchMode=yes "$SSH_USER@$SSH_HOST" "$@"; }
+          tar -czf - -C apps/api/deploy compose.yml remote-deploy.sh | vps "mkdir -p '$APP_DIR' && tar -xzf - -C '$APP_DIR'"
+          printf '%s' "$GHCR_TOKEN" | vps "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
+          status=0
+          vps "bash '$APP_DIR/remote-deploy.sh' '$API_IMAGE' '$MIGRATE_IMAGE'" || status=$?
+          vps "docker logout ghcr.io" || true
+          exit "$status"
