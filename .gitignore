@@ -1,4 +1,4 @@
-# Root of the pampr monorepo (backend/ and frontend/ keep their own .gitignore too)
+# Root of the pampr monorepo (each app keeps its own .gitignore too)
 
 # Secrets: never commit
 .env
@@ -14,6 +14,7 @@
 node_modules/
 dist/
 .next/
+.turbo/
 out/
 *.tsbuildinfo
 

@@ -1,0 +1,39 @@
+# Pampr API on the VPS. Lives in /var/www/pampr/api next to .env (secrets, never uploaded).
+# remote-deploy.sh tags the image to run as pampr-api:current.
+# After editing .env by hand: docker compose up -d
+name: pampr-api
+
+services:
+  api:
+    image: pampr-api:current
+    container_name: pampr-api
+    pull_policy: never
+    # ONE container: without Upstash Redis the chat/unlock locks are in-process.
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3001"
+    ports:
+      # Localhost only: nginx is the public entry point, and Docker ports bypass ufw.
+      - "127.0.0.1:3001:3001"
+    networks: [pampr]
+    mem_limit: 768m
+    stop_grace_period: 10s # let in-flight chat streams finish
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
+
+  migrate:
+    image: pampr-api-migrate:current
+    pull_policy: never
+    profiles: [migrate]
+    env_file: .env
+    networks: [pampr]
+
+networks:
+  # Shared with the PostgreSQL container, so the API reaches it by name without a public port.
+  pampr:
+    external: true
