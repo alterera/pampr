@@ -1,4 +1,4 @@
-/** In-memory stand-in for StorageService so e2e tests never touch Supabase Storage. */
+/** In-memory stand-in for StorageService so e2e tests never touch R2. */
 export class FakeStorage {
   readonly publicBucket = 'media-public';
   readonly privateBucket = 'media-private';
@@ -6,12 +6,11 @@ export class FakeStorage {
   readonly objects = new Map<string, { bucket: string; size: number; contentType: string }>();
   failSigning = false;
 
-  async ensureBuckets() {}
   async onModuleInit() {}
 
   async uploadPublic(path: string, body: Buffer, contentType: string) {
     this.objects.set(`public/${path}`, { bucket: 'public', size: body.length, contentType });
-    return `https://fake.storage/storage/v1/object/public/${this.publicBucket}/${path}`;
+    return `https://fake.storage/${path}`;
   }
 
   async uploadPrivate(path: string, body: Buffer, contentType: string) {

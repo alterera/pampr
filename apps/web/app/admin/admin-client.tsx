@@ -1,5 +1,5 @@
 'use client';
-/* eslint-disable @next/next/no-img-element -- media comes from Supabase Storage URLs */
+/* eslint-disable @next/next/no-img-element -- media comes from R2 URLs */
 
 import { Coins, ImagePlus, Plus, Save, Trash2, Upload } from 'lucide-react';
 import { use, useCallback, useEffect, useState, type FormEvent } from 'react';

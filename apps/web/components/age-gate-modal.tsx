@@ -3,7 +3,6 @@
 import { ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '@/lib/api';
-import { supabase } from '@/lib/supabase';
 import { Modal } from './modal';
 
 export function AgeGateModal({ open, onCancel, onConfirmed }: { open: boolean; onCancel: () => void; onConfirmed: () => void | Promise<void> }) {
@@ -15,8 +14,7 @@ export function AgeGateModal({ open, onCancel, onConfirmed }: { open: boolean; o
     setBusy(true);
     setError(null);
     try {
-      const { data } = await supabase.auth.getSession();
-      await api('/me/confirm-age', { method: 'POST', token: data.session?.access_token });
+      await api('/me/confirm-age', { method: 'POST' });
       await onConfirmed();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not confirm. Try again.');

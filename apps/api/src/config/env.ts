@@ -7,13 +7,26 @@ export const envSchema = z.object({
   DATABASE_URL: z.string().url(),
   DIRECT_URL: z.string().url().optional(),
 
-  // Supabase project URL, e.g. https://<ref>.supabase.co — used for JWKS + issuer.
-  SUPABASE_URL: z.string().url(),
-  // Only needed if the project still signs JWTs with the legacy HS256 secret.
-  SUPABASE_JWT_SECRET: z.string().min(1).optional(),
-  // Server-only secret key (Storage uploads + signed URLs). Never expose to clients.
-  SUPABASE_SECRET_KEY: z.string().min(1),
+  // Public URL of this API. Sign-in links and the Google callback are built from it.
+  API_URL: z.string().url().default('http://localhost:3001'),
+  // Signs session cookies. Changing it signs everyone out.
+  BETTER_AUTH_SECRET: z.string().min(32),
+  // Google sign-in (optional: without both, the Google button returns an error).
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
 
+  // Any SMTP provider (confirmation + password-reset emails). Without SMTP_HOST, development logs the email instead.
+  SMTP_HOST: z.string().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().default(587),
+  SMTP_USER: z.string().min(1).optional(),
+  SMTP_PASSWORD: z.string().min(1).optional(),
+  EMAIL_FROM: z.string().min(3).default('Pampr <no-reply@localhost>'),
+
+  // Cloudflare R2. Server-side only, never expose the keys to clients.
+  R2_ENDPOINT: z.string().url(), // https://<account-id>.r2.cloudflarestorage.com
+  R2_ACCESS_KEY_ID: z.string().min(1),
+  R2_SECRET_ACCESS_KEY: z.string().min(1),
+  R2_PUBLIC_URL: z.string().url(), // domain connected to the public bucket
   STORAGE_PUBLIC_BUCKET: z.string().default('media-public'),
   STORAGE_PRIVATE_BUCKET: z.string().default('media-private'),
   SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(10).max(3600).default(60),
@@ -59,3 +72,10 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   }
   return parsed.data;
 }
+
+/** Browser origins that may call the API with the session cookie. */
+export const allowedOrigins = (raw: string) =>
+  raw
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);

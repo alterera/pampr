@@ -15,12 +15,10 @@ export interface ApiOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
   form?: FormData;
-  token?: string | null;
 }
 
 export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   const headers: Record<string, string> = {};
-  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
   let body: BodyInit | undefined;
   if (opts.form) {
     body = opts.form;
@@ -31,7 +29,7 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
 
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body });
+    res = await fetch(`${API_URL}${path}`, { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body, credentials: 'include' });
   } catch {
     throw new ApiError('NETWORK', 'Can’t reach the server. Is the API running on ' + API_URL + '?', 0);
   }
@@ -48,16 +46,15 @@ export interface SseEvent {
 }
 
 /**
- * POST that returns Server-Sent Events (chat replies). EventSource can't send the
- * Bearer header, so this reads the fetch body stream. A non-SSE response is the
+ * POST that returns Server-Sent Events (chat replies). EventSource can't POST,
+ * so this reads the fetch body stream. A non-SSE response is the
  * normal JSON error envelope and is thrown as ApiError (402 / 403 / 409 / 422).
  */
-export async function streamSse(path: string, body: unknown, token: string | null, onEvent: (e: SseEvent) => void, signal?: AbortSignal): Promise<void> {
+export async function streamSse(path: string, body: unknown, onEvent: (e: SseEvent) => void, signal?: AbortSignal): Promise<void> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'text/event-stream' };
-  if (token) headers.Authorization = `Bearer ${token}`;
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, { method: 'POST', headers, body: JSON.stringify(body), signal });
+    res = await fetch(`${API_URL}${path}`, { method: 'POST', headers, body: JSON.stringify(body), signal, credentials: 'include' });
   } catch (e) {
     if (signal?.aborted) throw e;
     throw new ApiError('NETWORK', 'Can’t reach the server. Check your connection and try again.', 0);

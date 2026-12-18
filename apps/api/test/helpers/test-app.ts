@@ -2,22 +2,24 @@ import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { config as loadEnv } from 'dotenv';
-import { SignJWT } from 'jose';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import pg from 'pg';
 import { AppModule } from '../../src/app.module.js';
+import { configureApp } from '../../src/configure-app.js';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
+import { UsersService } from '../../src/users/users.service.js';
 import { StorageService } from '../../src/storage/storage.service.js';
 import { FakeStorage } from './fake-storage.js';
 
 loadEnv({ path: '.env.local', quiet: true });
 
 // Values set in test/setup-env.ts
-export const TEST_SUPABASE_URL = process.env.SUPABASE_URL!;
-export const TEST_JWT_SECRET = process.env.SUPABASE_JWT_SECRET!;
+const TEST_SECRET = process.env.BETTER_AUTH_SECRET!;
 export const TEST_ADMIN_EMAIL = process.env.ADMIN_EMAILS!;
+
+let current: INestApplication | undefined;
 
 /**
  * Boots the real AppModule against a throwaway Postgres schema built from the
@@ -56,7 +58,9 @@ export async function createTestApp(customize?: (b: TestingModuleBuilder) => Tes
     if (customize) builder = customize(builder);
     const moduleRef = await builder.compile();
     app = moduleRef.createNestApplication({ logger: false, rawBody: true }); // same as main.ts
+    configureApp(app);
     await app.init();
+    current = app;
   } catch (e) {
     // Never leave a half-built test schema behind.
     await prisma.$disconnect().catch(() => undefined);
@@ -80,13 +84,16 @@ export async function createTestApp(customize?: (b: TestingModuleBuilder) => Tes
   };
 }
 
-export async function signToken(sub: string, email: string, opts: { secret?: string; expiresIn?: string } = {}) {
-  return new SignJWT({ email, role: 'authenticated' })
-    .setProtectedHeader({ alg: 'HS256' })
-    .setSubject(sub)
-    .setIssuer(`${TEST_SUPABASE_URL}/auth/v1`)
-    .setAudience('authenticated')
-    .setIssuedAt()
-    .setExpirationTime(opts.expiresIn ?? '1h')
-    .sign(new TextEncoder().encode(opts.secret ?? TEST_JWT_SECRET));
+/**
+ * Signs a user in directly in the database (creating them on first use) and returns the Cookie
+ * header the browser would send. The real sign-up flow is covered by auth.e2e-spec.ts.
+ */
+export async function signToken(id: string, email: string, opts: { secret?: string; expiresInMs?: number } = {}) {
+  if (!current) throw new Error('createTestApp() first');
+  const prisma = current.get(PrismaService);
+  await prisma.user.upsert({ where: { id }, update: {}, create: { id, email, emailVerified: true, role: current.get(UsersService).roleFor(email) } });
+  const token = randomBytes(24).toString('hex');
+  await prisma.authSession.create({ data: { userId: id, token, expiresAt: new Date(Date.now() + (opts.expiresInMs ?? 3_600_000)) } });
+  const signature = createHmac('sha256', opts.secret ?? TEST_SECRET).update(token).digest('base64');
+  return `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
 }

@@ -1,25 +1,41 @@
-// Creates an already-confirmed Supabase user for local testing (no confirmation email,
-// so it never hits Supabase's built-in email rate limit).
+// Creates an already-confirmed user for local testing, so no email has to be sent.
 //
 //   node scripts/create-dev-user.mjs you@example.org 'a-strong-password'
 //
-// Uses SUPABASE_SECRET_KEY from .env.local — dev/admin use only.
-import { createClient } from '@supabase/supabase-js';
+// Writes to DATABASE_URL from .env.local: dev/admin use only.
+import { hashPassword } from 'better-auth/crypto';
 import { config } from 'dotenv';
+import pg from 'pg';
 
 config({ path: '.env.local', quiet: true });
 
-const [email, password] = process.argv.slice(2);
-if (!email || !password || password.length < 8) {
+const [rawEmail, password] = process.argv.slice(2);
+if (!rawEmail || !password || password.length < 8) {
   console.error('Usage: node scripts/create-dev-user.mjs <email> <password (8+ chars)>');
   process.exit(1);
 }
-
-const admin = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
-const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
-if (error) {
-  console.error('Failed:', error.message);
-  process.exit(1);
-}
+const email = rawEmail.toLowerCase();
 const admins = (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase());
-console.log(`Created confirmed user ${data.user.email}${admins.includes(email.toLowerCase()) ? ' (will be ADMIN on first sign-in)' : ''}. Sign in at http://localhost:3000/signin`);
+const role = admins.includes(email) ? 'ADMIN' : 'USER';
+
+const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+await db.connect();
+try {
+  await db.query('BEGIN');
+  const { rows } = await db.query(
+    `INSERT INTO "users" ("email", "name", "emailVerified", "role", "updatedAt") VALUES ($1, $2, true, $3::"Role", now()) RETURNING "id"`,
+    [email, email.split('@')[0], role],
+  );
+  await db.query(
+    `INSERT INTO "auth_accounts" ("userId", "accountId", "providerId", "password", "updatedAt") VALUES ($1::uuid, $1::text, 'credential', $2, now())`,
+    [rows[0].id, await hashPassword(password)],
+  );
+  await db.query('COMMIT');
+  console.log(`Created confirmed ${role} ${email}. Sign in at http://localhost:3000/signin`);
+} catch (e) {
+  await db.query('ROLLBACK');
+  console.error('Failed:', e.code === '23505' ? 'that email already exists' : e.message);
+  process.exitCode = 1;
+} finally {
+  await db.end();
+}

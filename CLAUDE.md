@@ -2,7 +2,7 @@
 
 pnpm workspaces + Turborepo. Use `pnpm`, never `npm`. Run tasks from the root: `pnpm dev`, `pnpm build`, `pnpm lint`, `pnpm typecheck`, `pnpm test`.
 
-- `apps/api/`: NestJS, Prisma and Postgres (Supabase). Deployed to a VPS as a Docker container.
+- `apps/api/`: NestJS, Prisma, PostgreSQL, Better Auth and Cloudflare R2. Deployed to a VPS as a Docker container.
 - `apps/web/`: Next.js app. Deployed to Vercel. Also read `apps/web/AGENTS.md` before editing it.
 - `apps/landing/`: Next.js marketing site. Deployed to Vercel.
 - `packages/contracts/`: API response types shared by `apps/api` and `apps/web`. Change a response shape here and in the API together.

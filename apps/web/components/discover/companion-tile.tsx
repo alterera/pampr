@@ -1,4 +1,4 @@
-/* eslint-disable @next/next/no-img-element -- media comes from Supabase Storage URLs (already Sharp-optimised) */
+/* eslint-disable @next/next/no-img-element -- media comes from R2 URLs (already Sharp-optimised) */
 import Link from 'next/link';
 import type { CompanionCard } from '@pampr/contracts';
 

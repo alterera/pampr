@@ -27,7 +27,7 @@ describe('Categories: data-driven Discover filters', () => {
   let adminToken: string;
   let cats: Record<string, Cat>;
   const http = () => request(ctx.app.getHttpServer());
-  const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+  const auth = (t: string) => ({ Cookie: t });
 
   beforeAll(async () => {
     ctx = await createTestApp();
