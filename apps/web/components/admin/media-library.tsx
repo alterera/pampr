@@ -1,5 +1,5 @@
 'use client';
-/* eslint-disable @next/next/no-img-element -- media comes from Supabase Storage URLs */
+/* eslint-disable @next/next/no-img-element -- media comes from R2 URLs */
 
 import { Clapperboard, Eye, EyeOff, ImagePlus, Save, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';

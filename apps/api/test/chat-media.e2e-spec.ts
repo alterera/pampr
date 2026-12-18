@@ -51,7 +51,7 @@ describe('Chat media + model selection', () => {
   let companionId: string;
   let adminToken: string;
   const http = () => request(ctx.app.getHttpServer());
-  const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+  const auth = (t: string) => ({ Cookie: t });
 
   async function newUser(credits = 0) {
     const id = randomUUID();

@@ -40,7 +40,7 @@ describe('Payments: Cashfree orders, verify, webhook', () => {
   const cf = new TestCashfree();
   let popular: { id: string; priceInr: number; totalCredits: number };
   const http = () => request(ctx.app.getHttpServer());
-  const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+  const auth = (t: string) => ({ Cookie: t });
 
   async function newUser() {
     const id = randomUUID();

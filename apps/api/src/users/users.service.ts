@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type User } from '../generated/prisma/client.js';
+import type { Role } from '../generated/prisma/enums.js';
 import type { Env } from '../config/env.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -21,21 +22,13 @@ export class UsersService {
     );
   }
 
-  /** Returns our user row for a Supabase auth user, creating it on first sign-in. */
-  async findOrCreate(id: string, email: string): Promise<User> {
-    const existing = await this.prisma.user.findUnique({ where: { id } });
-    if (existing) return existing;
-    try {
-      return await this.prisma.user.create({
-        data: { id, email, role: this.adminEmails.has(email) ? 'ADMIN' : 'USER' },
-      });
-    } catch (e) {
-      // Two first requests raced; the other one created the row.
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        return this.prisma.user.findUniqueOrThrow({ where: { id } });
-      }
-      throw e;
-    }
+  async findById(id: string): Promise<User | null> {
+    return this.prisma.user.findUnique({ where: { id } });
+  }
+
+  /** Emails in ADMIN_EMAILS become ADMIN when their account is created (founder bootstrap). */
+  roleFor(email: string): Role {
+    return this.adminEmails.has(email.trim().toLowerCase()) ? 'ADMIN' : 'USER';
   }
 
   async confirmAge(id: string): Promise<User> {

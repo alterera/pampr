@@ -1,5 +1,5 @@
 'use client';
-/* eslint-disable @next/next/no-img-element -- media comes from Supabase Storage URLs */
+/* eslint-disable @next/next/no-img-element -- media comes from R2 URLs */
 
 import { ArrowLeft, Coins, Lock, MapPin, MessageCircle, Unlock } from 'lucide-react';
 import Link from 'next/link';

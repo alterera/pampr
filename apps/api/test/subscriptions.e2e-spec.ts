@@ -66,7 +66,7 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
   const provider = new FakeProvider();
   let admin: string;
   const http = () => request(ctx.app.getHttpServer());
-  const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+  const auth = (t: string) => ({ Cookie: t });
 
   async function newUser() {
     const id = randomUUID();

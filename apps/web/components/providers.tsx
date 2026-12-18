@@ -1,15 +1,15 @@
 'use client';
 
-import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, streamSse, type ApiOptions, type SseEvent } from '@/lib/api';
-import { supabase } from '@/lib/supabase';
+import { authClient } from '@/lib/auth-client';
 import type { MediaAllowance, Me } from '@pampr/contracts';
 import { AgeGateModal } from './age-gate-modal';
 import { PurchaseModal } from './purchase-modal';
 
 interface AppCtx {
-  session: Session | null;
+  /** Signed in. The API's httpOnly cookie is the real session; this only mirrors it. */
+  session: boolean;
   me: Me | null;
   loading: boolean;
   refreshMe: () => Promise<Me | null>;
@@ -17,8 +17,8 @@ interface AppCtx {
   /** Premium chat-media allowance after an unlock (null = not Premium). */
   setMediaAllowance: (allowance: MediaAllowance | null) => void;
   signOut: () => Promise<void>;
-  /** Authenticated API call with the current Supabase access token. */
-  call: <T>(path: string, opts?: Omit<ApiOptions, 'token'>) => Promise<T>;
+  /** Authenticated API call (the browser sends the session cookie). */
+  call: <T>(path: string, opts?: ApiOptions) => Promise<T>;
   /** Authenticated POST that streams Server-Sent Events (chat replies). */
   stream: (path: string, body: unknown, onEvent: (e: SseEvent) => void, signal?: AbortSignal) => Promise<void>;
   /** Runs fn after the user has confirmed 18+ (asks first if needed). */
@@ -37,59 +37,49 @@ export function useApp() {
 }
 
 export function Providers({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
   const [purchase, setPurchase] = useState<{ open: boolean; reason?: string }>({ open: false });
   const [ageOpen, setAgeOpen] = useState(false);
   const pendingAfterAge = useRef<null | (() => void | Promise<void>)>(null);
-  const tokenRef = useRef<string | null>(null);
 
-  const call = useCallback(<T,>(path: string, opts: Omit<ApiOptions, 'token'> = {}) => api<T>(path, { ...opts, token: tokenRef.current }), []);
+  const call = useCallback(<T,>(path: string, opts: ApiOptions = {}) => api<T>(path, opts), []);
 
-  const stream = useCallback(
-    (path: string, body: unknown, onEvent: (e: SseEvent) => void, signal?: AbortSignal) => streamSse(path, body, tokenRef.current, onEvent, signal),
-    [],
-  );
+  const stream = useCallback((path: string, body: unknown, onEvent: (e: SseEvent) => void, signal?: AbortSignal) => streamSse(path, body, onEvent, signal), []);
 
   const refreshMe = useCallback(async () => {
-    if (!tokenRef.current) {
-      setMe(null);
-      return null;
-    }
     try {
       const m = await call<Me>('/me');
       setMe(m);
+      setSession(true);
       return m;
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) await supabase.auth.signOut();
+      if (e instanceof ApiError && e.status === 401) {
+        setMe(null);
+        setSession(false);
+      }
       return null;
     }
   }, [call]);
 
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!active) return;
-      tokenRef.current = data.session?.access_token ?? null;
-      setSession(data.session);
-      await refreshMe();
-      setLoading(false);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
-      tokenRef.current = s?.access_token ?? null;
-      setSession(s);
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') void refreshMe();
-    });
+    void Promise.resolve()
+      .then(refreshMe)
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
-      sub.subscription.unsubscribe();
     };
   }, [refreshMe]);
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
+    const { error } = await authClient.signOut();
+    if (error) return; // still signed in on the server, so keep showing it
     setMe(null);
+    setSession(false);
   }, []);
 
   const setBalance = useCallback((balance: number) => setMe((m) => (m ? { ...m, creditBalance: balance } : m)), []);

@@ -1,5 +1,5 @@
 'use client';
-/* eslint-disable @next/next/no-img-element -- previews come from Supabase Storage URLs */
+/* eslint-disable @next/next/no-img-element -- previews come from R2 URLs */
 
 import { Coins, Crown, Lock, Play } from 'lucide-react';
 import type { ChatMediaView, MediaAllowance } from '@pampr/contracts';

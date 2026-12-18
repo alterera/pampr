@@ -26,7 +26,7 @@ describe('Content: companions, posts, unlocks, admin', () => {
   let lockedPostId: string;
   let png: Buffer;
   const http = () => request(ctx.app.getHttpServer());
-  const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+  const auth = (t: string) => ({ Cookie: t });
 
   async function newUser(opts: { ageConfirmed?: boolean } = {}) {
     const id = randomUUID();

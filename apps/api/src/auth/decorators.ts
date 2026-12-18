@@ -3,7 +3,7 @@ import type { User } from '../generated/prisma/client.js';
 import type { Role } from '../generated/prisma/enums.js';
 
 export const IS_PUBLIC = 'isPublic';
-/** Route needs no authentication. Everything else requires a valid Supabase JWT. */
+/** Route needs no authentication. Everything else requires a signed-in session. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
 export const ROLES = 'roles';

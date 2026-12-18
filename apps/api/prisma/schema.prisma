@@ -80,10 +80,13 @@ enum MessageRole {
   SYSTEM
 }
 
-// Mirrors the Supabase auth user (id = auth.users.id)
+// App user and Better Auth's "user" model in one table
 model User {
-  id             String    @id @db.Uuid
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email          String    @unique
+  name           String    @default("")
+  emailVerified  Boolean   @default(false)
+  image          String?
   role           Role      @default(USER)
   creditBalance  Int       @default(0) // cache; ledger is source of truth
   ageConfirmedAt DateTime?
@@ -97,8 +100,64 @@ model User {
   subscriptions Subscription[]
   redemptions   CouponRedemption[]
   mediaUnlocks  ChatMediaUnlock[]
+  authSessions  AuthSession[]
+  authAccounts  AuthAccount[]
 
   @@map("users")
+}
+
+// ---------- Better Auth (field names are the library's; see src/auth/auth.ts) ----------
+
+model AuthSession {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @db.Uuid
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("auth_sessions")
+}
+
+// One row per sign-in method: providerId "credential" (password hash) or "google"
+model AuthAccount {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                String    @db.Uuid
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("auth_accounts")
+}
+
+// Short-lived tokens: password resets and OAuth state
+model AuthVerification {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("auth_verifications")
 }
 
 model Companion {

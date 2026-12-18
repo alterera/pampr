@@ -17,7 +17,7 @@ describe('Foundation: auth, envelope, wallet', () => {
   async function newUser(email = `${randomUUID()}@test.pampr`) {
     const id = randomUUID();
     const token = await signToken(id, email);
-    const res = await http().get('/me').set('Authorization', `Bearer ${token}`).expect(200);
+    const res = await http().get('/me').set('Cookie', token).expect(200);
     return { id, token, me: res.body.data };
   }
 
@@ -32,22 +32,22 @@ describe('Foundation: auth, envelope, wallet', () => {
       expect(res.body).toEqual({ data: { status: 'ok' } });
     });
 
-    it('rejects missing token with error envelope', async () => {
+    it('rejects missing session with error envelope', async () => {
       const res = await http().get('/me').expect(401);
       expect(res.body.error.code).toBe('UNAUTHORIZED');
     });
 
-    it('rejects token signed with wrong secret', async () => {
-      const token = await signToken(randomUUID(), 'x@test.pampr', { secret: 'wrong-secret-wrong-secret-wrong-secret' });
-      await http().get('/me').set('Authorization', `Bearer ${token}`).expect(401);
+    it('rejects a cookie signed with the wrong secret', async () => {
+      const token = await signToken(randomUUID(), `${randomUUID()}@test.pampr`, { secret: 'wrong-secret-wrong-secret-wrong-secret' });
+      await http().get('/me').set('Cookie', token).expect(401);
     });
 
-    it('rejects expired token', async () => {
-      const token = await signToken(randomUUID(), 'x@test.pampr', { expiresIn: '-1m' });
-      await http().get('/me').set('Authorization', `Bearer ${token}`).expect(401);
+    it('rejects an expired session', async () => {
+      const token = await signToken(randomUUID(), `${randomUUID()}@test.pampr`, { expiresInMs: -60_000 });
+      await http().get('/me').set('Cookie', token).expect(401);
     });
 
-    it('creates user on first sign-in with 0 credits and USER role', async () => {
+    it('starts a new user with 0 credits and USER role', async () => {
       const { me } = await newUser();
       expect(me).toMatchObject({ role: 'USER', creditBalance: 0, ageConfirmed: false });
     });
@@ -59,8 +59,8 @@ describe('Foundation: auth, envelope, wallet', () => {
 
     it('confirm-age is idempotent', async () => {
       const { token } = await newUser();
-      const a = await http().post('/me/confirm-age').set('Authorization', `Bearer ${token}`).expect(200);
-      const b = await http().post('/me/confirm-age').set('Authorization', `Bearer ${token}`).expect(200);
+      const a = await http().post('/me/confirm-age').set('Cookie', token).expect(200);
+      const b = await http().post('/me/confirm-age').set('Cookie', token).expect(200);
       expect(a.body.data.ageConfirmed).toBe(true);
       expect(b.body.data.ageConfirmed).toBe(true);
     });
@@ -70,9 +70,9 @@ describe('Foundation: auth, envelope, wallet', () => {
     it('credits and exposes balance + ledger', async () => {
       const { id, token } = await newUser();
       await wallet.credit({ userId: id, amount: 120, type: 'PURCHASE', idempotencyKey: `t:${randomUUID()}` });
-      const bal = await http().get('/wallet').set('Authorization', `Bearer ${token}`).expect(200);
+      const bal = await http().get('/wallet').set('Cookie', token).expect(200);
       expect(bal.body.data.balance).toBe(120);
-      const led = await http().get('/wallet/ledger').set('Authorization', `Bearer ${token}`).expect(200);
+      const led = await http().get('/wallet/ledger').set('Cookie', token).expect(200);
       expect(led.body.data.items).toHaveLength(1);
       expect(led.body.data.items[0]).toMatchObject({ type: 'PURCHASE', amount: 120, balanceAfter: 120 });
     });

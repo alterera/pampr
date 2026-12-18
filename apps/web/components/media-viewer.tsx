@@ -1,5 +1,5 @@
 'use client';
-/* eslint-disable @next/next/no-img-element -- media comes from short-lived Supabase signed URLs */
+/* eslint-disable @next/next/no-img-element -- media comes from short-lived R2 signed URLs */
 
 import { X } from 'lucide-react';
 import { useEffect } from 'react';

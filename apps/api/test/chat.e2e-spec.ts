@@ -67,7 +67,7 @@ describe('Chat: streaming replies, 1 credit after success', () => {
   let companionId: string;
   let baseUrl: string;
   const http = () => request(ctx.app.getHttpServer());
-  const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+  const auth = (t: string) => ({ Cookie: t });
 
   async function newUser(credits = 0, ageConfirmed = true) {
     const id = randomUUID();
