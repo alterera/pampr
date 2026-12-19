@@ -22,7 +22,7 @@ interface Cat {
   isActive?: boolean;
 }
 
-describe('Categories: data-driven Discover filters', () => {
+describe('Categories: the filters on Explore', () => {
   let ctx: Awaited<ReturnType<typeof createTestApp>>;
   let adminToken: string;
   let cats: Record<string, Cat>;

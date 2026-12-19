@@ -24,7 +24,7 @@ let current: INestApplication | undefined;
 /**
  * Boots the real AppModule against a throwaway Postgres schema built from the
  * actual migration SQL. The schema is dropped on close, so no test data is left
- * in the shared database (ledger rows are append-only and cannot be deleted).
+ * in the shared database.
  */
 /** `customize` can override more providers (e.g. a fake AiService or payment provider). */
 export async function createTestApp(customize?: (b: TestingModuleBuilder) => TestingModuleBuilder) {

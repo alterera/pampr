@@ -191,8 +191,7 @@ model Companion {
   @@map("companions")
 }
 
-// Data-driven Discover filters (admin-managed). Slug "creators" feeds the
-// "Chat with Pampr Creators" row on the homepage.
+// Moods: the filters on Explore, managed in Admin.
 model Category {
   id          String   @id @default(uuid()) @db.Uuid
   name        String   @unique
@@ -301,7 +300,7 @@ model Report {
 model PaymentOrder {
   id                String        @id @default(uuid()) @db.Uuid
   userId            String        @db.Uuid
-  // Null only on old credit-pack orders, kept as payment records.
+  // Null only on old coin orders, kept as payment records.
   subscriptionId    String?       @unique @db.Uuid
   provider          String        @default("cashfree")
   providerOrderId   String        @unique

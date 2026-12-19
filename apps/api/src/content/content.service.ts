@@ -19,7 +19,7 @@ export class ContentService {
     return rows.map(toCompanionCard);
   }
 
-  /** Active categories with how many ACTIVE companions each has (Discover filter pills). */
+  /** Active categories with how many ACTIVE companions each has (the filters on Explore). */
   async listCategories() {
     const rows = await this.prisma.category.findMany({
       where: { isActive: true },

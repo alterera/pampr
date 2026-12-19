@@ -27,7 +27,7 @@ export class ContentController {
     return this.content.listCompanions(parseInput(categoryQuery, category || undefined));
   }
 
-  /** Discover filter pills (data-driven). */
+  /** Moods: the filters on Explore. */
   @Public()
   @Get('categories')
   categories() {
