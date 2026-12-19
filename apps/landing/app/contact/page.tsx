@@ -12,7 +12,7 @@ const mail = (subject: string) => `mailto:${SUPPORT_EMAIL}?subject=${encodeURICo
 
 const TOPICS = [
   { title: 'Account and sign-in', text: 'You can’t get in, want a copy of your data, or want your account deleted.', subject: 'Account help' },
-  { title: 'Payments and credits', text: 'Tell us the date, the amount and your order ID if you have it.', subject: 'Payment help' },
+  { title: 'Payments and Premium', text: 'Tell us the date, the amount and your order ID if you have it.', subject: 'Payment help' },
   { title: 'Report something', text: 'Content that shouldn’t be here, or a companion that crossed a line.', subject: 'Report' },
 ];
 

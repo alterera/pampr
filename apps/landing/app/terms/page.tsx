@@ -3,11 +3,11 @@ import Link from 'next/link';
 import { LegalPage, type LegalSection } from '@/components/legal-page';
 import { BUSINESS_ADDRESS, BUSINESS_NAME, SUPPORT_EMAIL } from '@/lib/site';
 
-// Follows how credits and Premium work in the app today. A lawyer should review this text before launch.
+// Follows how the free limits and Premium work in the app today. A lawyer should review this text before launch.
 
 export const metadata: Metadata = {
   title: 'Terms of service',
-  description: 'The rules for using Pampr, including credits, Premium, refunds and what isn’t allowed.',
+  description: 'The rules for using Pampr, including Premium, refunds and what isn’t allowed.',
   alternates: { canonical: '/terms' },
 };
 
@@ -33,7 +33,7 @@ const SECTIONS: LegalSection[] = [
     title: 'Companions are AI characters',
     body: (
       <>
-        <p>Every companion is fictional. No real person is writing the replies, and any resemblance to a real person is unintended. AI replies can be wrong or unexpected.</p>
+        <p>Every companion is a fictional adult. Their photos and videos are made with AI. No real person is writing the posts or replies, and any resemblance to a real person is unintended. AI replies can be wrong or unexpected.</p>
         <p>Nothing a companion says is medical, legal, financial or mental-health advice. If you’re in crisis in India, call Tele-MANAS on 14416, or 112 in an emergency.</p>
       </>
     ),
@@ -44,22 +44,22 @@ const SECTIONS: LegalSection[] = [
     body: <p>Give accurate details, keep your password private and don’t share your account. Tell us quickly if you think someone else is using it.</p>,
   },
   {
-    id: 'credits',
-    title: 'Credits',
-    body: <p>Credits pay for messages, posts and media inside Pampr. The cost is shown in the app, and a message is charged only after a full reply arrives. Credits don’t expire while your account is open. They aren’t money, and can’t be transferred or exchanged for cash.</p>,
+    id: 'free',
+    title: 'What’s free',
+    body: <p>You can follow companions, see free posts and stories, and send a limited number of messages each day without paying. The limits are shown in the app and may change. A message counts only after a full reply arrives.</p>,
   },
   {
     id: 'premium',
     title: 'Premium',
-    body: <p>Premium is a one-time payment for the number of months you choose. It starts when your payment is confirmed, ends when that time is up, and never renews by itself. What’s included is shown before you pay. Profile posts may still need credits.</p>,
+    body: <p>Premium is a one-time payment for the time you choose: 7 days, 1 month or 3 months. It starts when your payment is confirmed, ends when that time is up, and never renews by itself. If you buy more while you have Premium, the time is added on. What’s included is shown before you pay. Chat is unlimited for normal personal use; a daily fair-use limit, shown in the app, stops bots and abuse.</p>,
   },
   {
     id: 'refunds',
     title: 'Payments and refunds',
     body: (
       <>
-        <p>Cashfree processes payments in Indian rupees. If you were charged and didn’t receive your credits or Premium, write to {email} with the order details. We’ll add what you paid for or refund you.</p>
-        <p>Credits you’ve spent, media you’ve unlocked and Premium time you’ve used are normally not refundable. This doesn’t limit any refund right the law gives you.</p>
+        <p>Cashfree processes payments in Indian rupees. If you were charged and didn’t receive Premium, write to {email} with the order details. We’ll add what you paid for or refund you.</p>
+        <p>Premium time you’ve used is normally not refundable. This doesn’t limit any refund right the law gives you.</p>
       </>
     ),
   },
@@ -68,7 +68,7 @@ const SECTIONS: LegalSection[] = [
     title: 'What isn’t allowed',
     body: (
       <ul>
-        <li>Any sexual content involving someone under 18, including in role-play. We’ll close the account and may report it.</li>
+        <li>Any sexual content involving someone under 18, including in role-play. We’ll close the account and may report it. If something looks wrong to you, use the report button on any post or chat.</li>
         <li>Anything illegal, or that threatens, harasses or exploits a real person.</li>
         <li>Copying, recording, reselling or publishing companions, photos or videos.</li>
         <li>Attacking, overloading or reverse-engineering the service, or using bots on it.</li>
@@ -78,7 +78,7 @@ const SECTIONS: LegalSection[] = [
   {
     id: 'content',
     title: 'Content and ownership',
-    body: <p>Pampr and its characters, photos and videos belong to us or our licensors. Unlocking something lets you view it in the app for personal use. What you write stays yours; you allow us to process it so we can run the service.</p>,
+    body: <p>Pampr and its characters, photos and videos belong to us or our licensors. You may view them in the app for personal use. What you write stays yours; you allow us to process it so we can run the service.</p>,
   },
   {
     id: 'ending',
@@ -107,5 +107,5 @@ const SECTIONS: LegalSection[] = [
 ];
 
 export default function TermsPage() {
-  return <LegalPage title="Terms of service" intro="The house rules, in plain language, so you can relax and enjoy yourself." updated="19 December 2026" sections={SECTIONS} />;
+  return <LegalPage title="Terms of service" intro="The house rules, in plain language, so you can relax and enjoy yourself." updated="20 December 2026" sections={SECTIONS} />;
 }

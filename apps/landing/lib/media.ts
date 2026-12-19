@@ -29,22 +29,25 @@ export const MEDIA = {
     src: '/media/hero.png',
     position: '100% 0%', // never crop her head or the bouquet
   }),
-  // Features: the first three should show the same character.
-  featureFace: slot('rose', 'Aanya, smiling at the camera'),
-  featureFaceDay: slot('coral', 'Aanya on a sunny balcony'),
-  featureFaceNight: slot('berry', 'Aanya dressed for a night out'),
-  featureVideo: slot('amber', 'A still from a video sent in a chat'),
-  featurePhoto: slot('wine', 'A blurred private photo, waiting to be unlocked'),
-  aanya: slot('rose', 'Aanya, an AI companion from Mumbai'),
-  meera: slot('amber', 'Meera, an AI companion from Bengaluru'),
-  zoya: slot('berry', 'Zoya, an AI companion from Delhi'),
-  tara: slot('coral', 'Tara, an AI companion from Goa'),
-  riya: slot('plum', 'Riya, an AI companion from Kolkata'),
-  ishita: slot('wine', 'Ishita, an AI companion from Jaipur'),
-  nightChoose: slot('coral', 'Browsing companions on a phone', '1600 × 1200'),
-  nightTalk: slot('berry', 'A late-night chat on a phone', '1600 × 1200', 'video'),
-  nightUnlock: slot('wine', 'A private photo being revealed', '1600 × 1200'),
-  about: slot('amber', 'A dim, inviting room at night', '1600 × 1200'),
+  // Features
+  featurePost: slot('rose', 'A post by Aanya: by the sea at dusk', '1080 × 1440', 'photo', { src: '/media/post-aanya.webp', position: '50% 8%' }),
+  featureVideo: slot('amber', 'Tara walking out of the sea at sunset with a surfboard', '1080 × 1440', 'photo', { src: '/media/video-tara.webp' }),
+  featurePhoto: slot('wine', 'Meera on her living room floor with a dog', '1080 × 1440', 'photo', { src: '/media/photo-meera.webp' }),
+  // The companions in the app (apps/api/src/scripts/cast.ts), with the same portraits.
+  aanya: slot('rose', 'Aanya, an AI companion from Mumbai', '1080 × 1440', 'photo', { src: '/media/aanya.webp' }),
+  meera: slot('amber', 'Meera, an AI companion from Bengaluru', '1080 × 1440', 'photo', { src: '/media/meera.webp' }),
+  zoya: slot('berry', 'Zoya, an AI companion from Delhi', '1080 × 1440', 'photo', { src: '/media/zoya.webp' }),
+  tara: slot('coral', 'Tara, an AI companion from Goa', '1080 × 1440', 'photo', { src: '/media/tara.webp' }),
+  riya: slot('plum', 'Riya, an AI companion from Kolkata', '1080 × 1440', 'photo', { src: '/media/riya.webp' }),
+  ishita: slot('wine', 'Ishita, an AI companion from Jaipur', '1080 × 1440', 'photo', { src: '/media/ishita.webp' }),
+  naina: slot('berry', 'Naina, an AI companion from Hyderabad', '1080 × 1440', 'photo', { src: '/media/naina.webp' }),
+  kabir: slot('amber', 'Kabir, an AI companion from Mumbai', '1080 × 1440', 'photo', { src: '/media/kabir.webp' }),
+  veer: slot('coral', 'Veer, an AI companion from Chandigarh', '1080 × 1440', 'photo', { src: '/media/veer.webp' }),
+  arjun: slot('plum', 'Arjun, an AI companion from Kochi', '1080 × 1440', 'photo', { src: '/media/arjun.webp' }),
+  nightChoose: slot('coral', 'Naina at the wheel of her car at night', '1080 × 1440', 'photo', { src: '/media/night-choose.webp', position: '50% 25%' }),
+  nightTalk: slot('berry', 'Naina in bed with her phone and a biscuit', '1080 × 1440', 'photo', { src: '/media/night-talk.webp', position: '50% 30%' }),
+  nightPhoto: slot('wine', 'Aanya taking a photo of herself in a taxi', '1080 × 1440', 'photo', { src: '/media/night-photo.webp', position: '50% 25%' }),
+  about: slot('amber', 'Riya reading by lamplight in an old library', '1080 × 1440', 'photo', { src: '/media/riya.webp', position: '50% 46%' }),
 } satisfies Record<string, MediaSlot>;
 
 export type MediaKey = keyof typeof MEDIA;

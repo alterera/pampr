@@ -33,10 +33,13 @@ const SECTIONS: LegalSection[] = [
           <strong>Account details.</strong> Your email, your name if you give one, and your password in a scrambled (hashed) form. If you use Google, we receive your name, email, profile picture and sign-in tokens from Google.
         </li>
         <li>
-          <strong>Your conversations.</strong> The messages you send and receive, short summaries that help your companion remember you, and the photos and videos you unlock.
+          <strong>Your conversations.</strong> The messages you send and receive, short summaries that help your companion remember you, and the photos and videos you open.
         </li>
         <li>
-          <strong>Purchases.</strong> What you bought, when, the amount, the payment reference, and your credit history. Our payment partner handles your card and UPI details; we don’t store them.
+          <strong>What you do in the app.</strong> Who you follow, the posts you like, who you want to see, and anything you report.
+        </li>
+        <li>
+          <strong>Purchases.</strong> What you bought, when, the amount and the payment reference. Our payment partner handles your card and UPI details; we don’t store them.
         </li>
         <li>
           <strong>Technical details.</strong> Your IP address, browser type and the times you signed in.
@@ -54,8 +57,8 @@ const SECTIONS: LegalSection[] = [
       <>
         <ul>
           <li>To run your account and keep it secure.</li>
-          <li>To write your companion’s replies and remember earlier chats.</li>
-          <li>To take payments, add credits and Premium, and fix payment problems.</li>
+          <li>To show your feed, write your companions’ replies, remember earlier chats, and let a companion you follow write to you first. You can turn that off in the app.</li>
+          <li>To take payments, turn on Premium, and fix payment problems.</li>
           <li>To send confirmation and password-reset emails.</li>
           <li>To prevent abuse, and to meet our legal duties.</li>
         </ul>
@@ -135,5 +138,5 @@ const SECTIONS: LegalSection[] = [
 ];
 
 export default function PrivacyPage() {
-  return <LegalPage title="Privacy policy" intro="You may tell your companion things you’ve told nobody else. Here is what happens to them." updated="19 December 2026" sections={SECTIONS} />;
+  return <LegalPage title="Privacy policy" intro="You may tell your companion things you’ve told nobody else. Here is what happens to them." updated="20 December 2026" sections={SECTIONS} />;
 }

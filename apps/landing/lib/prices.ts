@@ -1,39 +1,35 @@
 import { API_URL } from './site';
 
-export interface Pack {
-  id: string;
-  name: string;
-  priceInr: number;
-  totalCredits: number;
-}
-
 export interface Plan {
   code: string;
   label: string;
   priceInr: number;
-  perMonthInr: number;
+  perDayInr: number;
   discountPct: number;
-  monthlyCredits: number;
+  badge: string | null;
+  durationDays: number;
+}
+
+interface Limits {
+  freeFirstDayMessages: number;
+  freeDailyMessages: number;
+  freeMediaTrial: number;
 }
 
 export const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
-/** Public API data, refreshed hourly. Returns [] when the API can't be reached, and the page then shows no amounts. */
-async function list<T>(path: string, valid: (row: T) => boolean): Promise<T[]> {
+/** Public API data, refreshed hourly. Returns null when the API can't be reached, and the page then shows no numbers. */
+async function read<T>(path: string): Promise<T | null> {
   try {
     const res = await fetch(`${API_URL}${path}`, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(8000) });
-    if (!res.ok) return [];
-    const { data } = (await res.json()) as { data?: T[] };
-    return Array.isArray(data) ? data.filter(valid) : [];
+    return res.ok ? (((await res.json()) as { data?: T }).data ?? null) : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
 export async function getPrices() {
-  const [packs, plans] = await Promise.all([
-    list<Pack>('/packages', (p) => p.priceInr > 0 && p.totalCredits > 0),
-    list<Plan>('/subscriptions/plans', (p) => p.priceInr > 0 && p.perMonthInr > 0),
-  ]);
-  return { packs: packs.sort((a, b) => a.priceInr - b.priceInr), plans: plans.sort((a, b) => a.perMonthInr - b.perMonthInr) };
+  const [plans, limits] = await Promise.all([read<Plan[]>('/subscriptions/plans'), read<Limits>('/subscriptions/limits')]);
+  const valid = Array.isArray(plans) ? plans.filter((p) => p.priceInr > 0 && p.durationDays > 0) : [];
+  return { plans: valid.sort((a, b) => a.durationDays - b.durationDays), limits: limits?.freeDailyMessages ? limits : null };
 }

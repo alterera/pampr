@@ -78,7 +78,7 @@ export function MoodPicker({ startHref }: { startHref: string }) {
             ))}
           </div>
           <ButtonLink href={startHref} variant="glass" className="mt-7">
-            Write back to her
+            Write back
           </ButtonLink>
         </div>
       </div>

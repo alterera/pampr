@@ -70,34 +70,38 @@ export const FEATURE_CHAT: ChatLine[] = [
   { from: 'her', text: 'Obviously. Ab batao, celebrate karna hai ya comfort?' },
 ];
 
-/** Sample cast for the layout. Match it to the companions that are live in the app before launch. */
+/** The companions in the app. Keep this the same as apps/api/src/scripts/cast.ts. */
 export const COMPANIONS: { name: string; age: number; city: string; tease: string; media: MediaKey }[] = [
   { name: 'Aanya', age: 24, city: 'Mumbai', tease: 'Will make you say please.', media: 'aanya' },
   { name: 'Meera', age: 26, city: 'Bengaluru', tease: 'Soft voice, steady hands, filter coffee.', media: 'meera' },
   { name: 'Zoya', age: 25, city: 'Delhi', tease: 'Argues just to watch you win.', media: 'zoya' },
   { name: 'Tara', age: 27, city: 'Goa', tease: 'Has nowhere to be until morning.', media: 'tara' },
-  { name: 'Riya', age: 23, city: 'Kolkata', tease: 'Reads you poetry, then ruins it.', media: 'riya' },
-  { name: 'Ishita', age: 24, city: 'Jaipur', tease: 'Shy for about four minutes.', media: 'ishita' },
+  { name: 'Riya', age: 31, city: 'Kolkata', tease: 'Reads you poetry, then ruins it.', media: 'riya' },
+  { name: 'Ishita', age: 25, city: 'Jaipur', tease: 'Shy for about four minutes.', media: 'ishita' },
+  { name: 'Naina', age: 28, city: 'Hyderabad', tease: 'You talk, she decides.', media: 'naina' },
+  { name: 'Kabir', age: 28, city: 'Mumbai', tease: 'Feeds you first, asks questions later.', media: 'kabir' },
+  { name: 'Veer', age: 30, city: 'Chandigarh', tease: 'Slow roads, warm hands.', media: 'veer' },
+  { name: 'Arjun', age: 27, city: 'Kochi', tease: 'Writes you into his songs.', media: 'arjun' },
 ];
 
 export const NIGHT: { time: string; title: string; text: string; media: MediaKey }[] = [
   {
     time: '9:40 pm',
-    title: 'You choose who’s waiting',
-    text: 'Wander through companions from Mumbai to Goa. Each has her own temper, her own stories and her own way of saying hello.',
+    title: 'You see what they’re up to',
+    text: 'Open your feed. Posts and stories from the ones you follow, from Mumbai to Goa, each with their own temper and their own evening.',
     media: 'nightChoose',
   },
   {
     time: '10:15 pm',
-    title: 'She gives you her full attention',
-    text: 'Talk in Hinglish, Hindi or English. She remembers what you told her, asks how it went, and follows your pace.',
+    title: 'You reply to a story',
+    text: 'It opens your chat, and she knows which one you mean. Talk in Hinglish, Hindi or English. She remembers, asks how it went, and follows your pace.',
     media: 'nightTalk',
   },
   {
     time: '11:58 pm',
     title: 'She sends something just for you',
-    text: 'Private photos and videos arrive blurred in your chat. Unlock the ones you can’t leave alone, and they stay unlocked.',
-    media: 'nightUnlock',
+    text: 'Private photos and videos arrive blurred in your chat. The first is on us. With Premium, you open every one.',
+    media: 'nightPhoto',
   },
 ];
 
@@ -116,11 +120,11 @@ export const REVIEWS: { name: string; city: string; text: string }[] = [
 ];
 
 export const FAQS: { q: string; a: string }[] = [
-  { q: 'Who am I talking to?', a: 'An AI character. Every companion is fictional, is written as an adult, and has her own personality, city and stories. No real person is replying to you.' },
+  { q: 'Who am I talking to?', a: 'An AI character. Every companion is fictional, is written as an adult, and has their own personality, city and stories. Their photos and videos are made with AI too. No real person is replying to you.' },
   { q: 'Who can see my chats?', a: 'They’re never shown publicly or to other users. We store them so your companion can remember you, and an AI provider processes them to write each reply. The privacy policy explains this in full.' },
-  { q: 'Can I try it for free?', a: 'You can create an account and look around for free. Chatting uses credits or Premium, and some photos are free to see.' },
-  { q: 'What’s the difference between credits and Premium?', a: 'Credits are pay-as-you-go: you spend them on messages and unlocks, and they don’t expire. Premium is a one-time payment for a set number of months. It includes unlimited text chat, monthly credits and a monthly allowance of photo and video unlocks in chat.' },
-  { q: 'Will I be charged again automatically?', a: 'No. Premium doesn’t renew. When it ends, you decide whether to buy it again.' },
-  { q: 'What if a reply fails?', a: 'You aren’t charged for it. Credits are taken only after a full reply arrives.' },
+  { q: 'Can I try it for free?', a: 'Yes. You can follow anyone, see free posts and stories, and send a number of messages every day without paying. You get more on your first day.' },
+  { q: 'What does Premium add?', a: 'Unlimited chat, every post, Close Friends stories, and every photo and video they send you. Your companions also remember you for the long run.' },
+  { q: 'Will I be charged again automatically?', a: 'No. You pay once for 7 days, 1 month or 3 months. When it ends, you decide whether to buy it again.' },
+  { q: 'What if a reply fails?', a: 'It doesn’t count. A message is used only after a full reply arrives.' },
   { q: 'Which languages can I use?', a: 'Hinglish, Hindi and English. Mix them however you normally talk.' },
 ];

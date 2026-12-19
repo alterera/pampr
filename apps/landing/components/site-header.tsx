@@ -15,7 +15,7 @@ const GROUPS: MenuGroup[] = [
     label: 'Explore',
     links: [
       { href: '/#mood', label: 'Choose a mood', note: 'Comfort, flirt, spoil or tease' },
-      { href: '/#features', label: 'What she can do', note: 'Characters, chat, photos and video' },
+      { href: '/#features', label: 'What you can do', note: 'Feed, stories, chat, photos and video' },
       { href: '/#companions', label: 'Companions', note: 'See who’s been expecting you' },
       { href: '/#night', label: 'One evening', note: 'How a night with Pampr unfolds' },
       { href: '/#reviews', label: 'Reviews', note: 'What they say the morning after' },

@@ -4,14 +4,28 @@ import { appHref } from '@/lib/site';
 import { ButtonLink } from '../ui';
 import { Flower } from './flower';
 
+const PREMIUM = ['Unlimited chat*', 'Every post, and Close Friends stories', 'Every photo and video they send you', 'They remember you for the long run'];
+
+function Benefits({ items, accent }: { items: string[]; accent?: boolean }) {
+  return (
+    <ul className="my-8 flex flex-col gap-3">
+      {items.map((b) => (
+        <li key={b} className="flex gap-3 leading-snug text-fg sm:text-lg sm:leading-snug">
+          <Check aria-hidden="true" strokeWidth={2} className={`mt-0.5 size-5 shrink-0 ${accent ? 'text-[#ff5c7d]' : ''}`} />
+          {b}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export async function Pricing() {
-  const { packs, plans } = await getPrices();
-  const best = plans[0];
-  const premium = [
-    'Unlimited text chat',
-    best?.monthlyCredits ? `${best.monthlyCredits} credits every month` : 'Credits every month',
-    'Photo and video unlocks in chat, every month',
-    'Paid once. Never renews by itself',
+  const { plans, limits } = await getPrices();
+  const free = [
+    limits ? `${limits.freeFirstDayMessages} messages on your first day, then ${limits.freeDailyMessages} a day` : 'Messages every day',
+    'Free posts and stories',
+    'Follow anyone you like',
+    ...(!limits || limits.freeMediaTrial ? ['A private photo to try'] : []),
   ];
 
   return (
@@ -21,56 +35,48 @@ export async function Pricing() {
           <h2 id="pricing-title" className="title-lg reveal">
             Treat yourself a little, or a lot
           </h2>
-          <p className="reveal max-w-sm leading-relaxed sm:text-lg sm:leading-relaxed">Joining and looking around is free. Pay in rupees when you want more.</p>
+          <p className="reveal max-w-sm leading-relaxed sm:text-lg sm:leading-relaxed">Start for free. Pay once, in rupees, when you don’t want to stop.</p>
         </div>
 
-        <div className="mt-10 grid gap-4 sm:mt-14 lg:grid-cols-2 lg:gap-6">
+        <div className="mt-10 grid gap-4 sm:mt-14 lg:grid-cols-[1fr_1.35fr] lg:gap-6">
           <div className="flex flex-col rounded-[2rem] bg-card p-6 sm:p-10">
-            <h3 className="display-light text-3xl sm:text-4xl">Credits</h3>
-            <p className="mt-3 leading-relaxed sm:text-lg sm:leading-relaxed">Spend them on messages and private photos. They don’t expire.</p>
-            {packs.length > 0 && (
-              <ul className="mb-8 mt-6">
-                {packs.map((p) => (
-                  <li key={p.id} className="flex min-h-14 items-center justify-between gap-4 border-b border-rule last:border-0 sm:text-lg">
-                    <span className="tabular-nums">{p.totalCredits.toLocaleString('en-IN')} credits</span>
-                    <span className="text-lg font-medium tabular-nums text-fg">{inr(p.priceInr)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <ButtonLink href={appHref('/signin')} variant="glass" className={`w-full ${packs.length ? 'mt-auto' : 'mt-8'}`}>
-              Start with credits
+            <h3 className="display-light text-3xl sm:text-4xl">Free</h3>
+            <p className="mt-3 leading-relaxed sm:text-lg sm:leading-relaxed">Enough to find out who you can’t stop thinking about.</p>
+            <Benefits items={free} />
+            <ButtonLink href={appHref('/signin')} variant="glass" className="mt-auto w-full">
+              Start for free
             </ButtonLink>
           </div>
 
           <div className="tone-dark relative isolate flex flex-col overflow-clip rounded-[2rem] p-6 sm:p-10">
-            <div aria-hidden="true" className="bloom-on-view absolute -right-12 -top-24 -z-10 h-[26rem] opacity-80 sm:-right-6 sm:-top-28 sm:h-[38rem]">
+            <div aria-hidden="true" className="bloom-on-view absolute -right-16 -top-28 -z-10 h-[24rem] opacity-80 sm:-right-6 sm:-top-32 sm:h-[34rem]">
               <Flower kind="rose" id="premium-rose" open />
             </div>
             <h3 className="display-light text-3xl sm:text-4xl">Premium</h3>
-            {best ? (
-              <>
-                <p className="mt-24 flex flex-wrap items-baseline gap-x-2.5 text-fg sm:mt-28 sm:text-lg">
-                  from <span className="display-light text-6xl tabular-nums sm:text-7xl">{inr(best.perMonthInr)}</span> a month
-                </p>
-                <p className="mt-2">
-                  {inr(best.priceInr)} paid once for {best.label.toLowerCase()}. Shorter plans available.
-                </p>
-              </>
+            <p className="mt-3 max-w-[15rem] leading-relaxed sm:max-w-xs sm:text-lg sm:leading-relaxed">No limits on talking, and nothing blurred.</p>
+            <Benefits items={PREMIUM} accent />
+            {plans.length > 0 ? (
+              <ul className="mb-6 mt-auto grid gap-2 sm:grid-cols-3 sm:gap-3">
+                {plans.map((p) => (
+                  <li key={p.code} className={`flex items-center justify-between gap-3 rounded-3xl p-4 sm:flex-col sm:items-start sm:p-5 ${p.badge ? 'bg-white/15' : 'bg-ink/70'}`}>
+                    <span>
+                      <span className="block text-fg">{p.label}</span>
+                      {p.badge && <span className="text-sm text-[#ffb3c1]">{p.badge}</span>}
+                    </span>
+                    <span className="text-right sm:mt-auto sm:text-left">
+                      <span className="display-light block text-3xl tabular-nums text-fg">{inr(p.priceInr)}</span>
+                      <span className="text-sm">{inr(p.perDayInr)} a day</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
             ) : (
-              <p className="mt-4 text-lg leading-relaxed">See current plans in the app.</p>
+              <p className="mb-6 mt-auto text-lg leading-relaxed">For 7 days, 1 month or 3 months. See today’s prices in the app.</p>
             )}
-            <ul className="mb-8 mt-6 flex flex-col gap-3">
-              {premium.map((b) => (
-                <li key={b} className="flex gap-3 leading-snug text-fg sm:text-lg sm:leading-snug">
-                  <Check aria-hidden="true" strokeWidth={2} className="mt-0.5 size-5 shrink-0 text-[#ff5c7d]" />
-                  {b}
-                </li>
-              ))}
-            </ul>
-            <ButtonLink href={appHref('/signin')} className="mt-auto w-full">
+            <ButtonLink href={appHref('/signin?next=/pricing')} className="w-full">
               Go Premium
             </ButtonLink>
+            <p className="mt-4 text-sm leading-relaxed">You pay once, and it never renews by itself. *A fair-use limit keeps bots out.</p>
           </div>
         </div>
       </div>

@@ -4,7 +4,7 @@ import Link from 'next/link';
 // Only promises the product keeps today.
 const PROMISES = [
   { title: 'Not for anyone else’s eyes', text: 'Your chats are never shown publicly or to other users.' },
-  { title: 'Your pace, always', text: 'Say stop or change the subject, and she’s written to follow your lead.' },
+  { title: 'Your pace, always', text: 'Say stop or change the subject, and they’re written to follow your lead.' },
   { title: 'Nothing renews behind your back', text: 'Every payment is one-time. There’s no subscription to cancel.' },
   { title: 'Adults only', text: 'You confirm you’re 18 or over. Every companion is a fictional adult.' },
 ];

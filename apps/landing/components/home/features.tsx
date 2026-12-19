@@ -1,17 +1,32 @@
-import { Lock, Play } from 'lucide-react';
+import { Heart, Lock, MessageCircle, Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { FEATURE_CHAT } from '@/lib/content';
+import type { MediaKey } from '@/lib/media';
 import { MediaFrame } from '../media-frame';
 import { Bubble } from '../ui';
 
-/** One character in three photos: the point is that it's recognisably the same person. */
-function CharacterArt() {
+const STORIES: MediaKey[] = ['meera', 'kabir', 'zoya', 'arjun', 'tara'];
+
+/** The top of the app's home screen: the stories row, then a post. */
+function FeedArt() {
   return (
-    <div className="absolute inset-0 grid grid-cols-[1.7fr_1fr] grid-rows-2 gap-2 p-3">
-      <MediaFrame slot="featureFace" sizes="(min-width: 1024px) 230px, 55vw" label={false} className="row-span-2 rounded-3xl" />
-      <MediaFrame slot="featureFaceDay" sizes="140px" label={false} className="rounded-3xl" />
-      <MediaFrame slot="featureFaceNight" sizes="140px" label={false} className="rounded-3xl" />
-      <p className="tone-dark glass !absolute bottom-6 left-6 rounded-full px-4 py-2 text-fg">Aanya, 24, Mumbai</p>
+    <div className="absolute inset-0 flex flex-col gap-4 pt-5" aria-hidden="true">
+      <div className="flex gap-3 pl-5">
+        {STORIES.map((s, i) => (
+          <span key={s} className={`shrink-0 rounded-full p-[3px] ${i < 3 ? 'bg-red' : 'bg-white/25'}`}>
+            <MediaFrame slot={s} instance="story" sizes="60px" label={false} className="size-14 rounded-full border-[3px] border-ink" />
+          </span>
+        ))}
+      </div>
+      <div className="relative mx-5 min-h-0 flex-1 overflow-clip rounded-t-[1.6rem]">
+        <MediaFrame slot="featurePost" sizes="(min-width: 1024px) 340px, 80vw" label={false} className="size-full" />
+        <div className="glass !absolute inset-x-3 bottom-3 flex items-center gap-3 rounded-full py-2 pl-2 pr-4 text-[0.9375rem] text-fg">
+          <MediaFrame slot="aanya" instance="post" sizes="36px" label={false} className="size-9 rounded-full" />
+          <span className="flex-1 font-medium">Aanya</span>
+          <Heart className="size-5 fill-red text-red" />
+          <MessageCircle className="size-5" />
+        </div>
+      </div>
     </div>
   );
 }
@@ -34,7 +49,7 @@ function ChatArt() {
   );
 }
 
-/** Photos arrive blurred and stay that way until the visitor unlocks them, exactly as in the app. Here it's a checkbox. */
+/** Photos arrive blurred and stay that way until the visitor opens them, as in the app. Here it's a checkbox. */
 function MediaArt() {
   return (
     <>
@@ -45,10 +60,10 @@ function MediaArt() {
         </span>
       </div>
       <label className="group/lock absolute bottom-[8%] right-[8%] w-[54%] rotate-5 cursor-pointer overflow-clip rounded-3xl shadow-2xl has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-fg">
-        <input type="checkbox" className="peer sr-only" aria-label="Unlock the sample photo" />
+        <input type="checkbox" className="peer sr-only" aria-label="Open the sample photo" />
         <MediaFrame slot="featurePhoto" sizes="(min-width: 1024px) 220px, 50vw" label={false} className="aspect-[4/5] scale-135 blur-lg transition-[filter,scale] duration-1000 ease-cut peer-checked:scale-100 peer-checked:blur-none" />
         <span className="glass !absolute inset-0 m-auto flex h-11 w-fit items-center gap-2 rounded-full px-4 font-medium text-fg transition-[opacity,scale] duration-500 ease-cut peer-checked:scale-75 peer-checked:opacity-0">
-          <Lock aria-hidden="true" className="size-4" /> Unlock
+          <Lock aria-hidden="true" className="size-4" /> Open
         </span>
       </label>
     </>
@@ -58,10 +73,10 @@ function MediaArt() {
 // Only what the app does today: no voice or video calls.
 const FEATURES: { title: string; text: string; tone: string; art: ReactNode }[] = [
   {
-    title: 'The same her, every time',
-    text: 'One face, one city, one temper. She’s recognisably herself in every photo and every reply.',
-    tone: 'bg-card',
-    art: <CharacterArt />,
+    title: 'They have a life. Follow it',
+    text: 'Posts and stories through the day, from whoever you follow. Reply to one, and it opens your chat.',
+    tone: 'tone-dark',
+    art: <FeedArt />,
   },
   {
     title: 'She picks up where you left off',
@@ -71,7 +86,7 @@ const FEATURES: { title: string; text: string; tone: string; art: ReactNode }[] 
   },
   {
     title: 'She sends you something',
-    text: 'Photos and videos land right in your chat. They arrive blurred, and unlocking is up to you.',
+    text: 'Photos and videos land right in your chat. They arrive blurred, and opening them is up to you.',
     tone: 'tone-dark',
     art: <MediaArt />,
   },
