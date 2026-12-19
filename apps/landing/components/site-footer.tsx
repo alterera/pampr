@@ -1,48 +1,65 @@
-import { AtSign, Camera, Send } from 'lucide-react';
 import Link from 'next/link';
+import { SUPPORT_EMAIL } from '@/lib/site';
+import { Logo } from './ui';
 
-// A constant on purpose: Next 16 forbids `new Date()` while prerendering static pages.
+// A constant on purpose, so static pages don't depend on the day they were built.
 const COPYRIGHT_YEAR = 2026;
 
-const LINKS = [
-  { href: '/about', label: 'About' },
-  { href: '/terms', label: 'Terms' },
-  { href: '/privacy', label: 'Privacy' },
-  { href: '/contact', label: 'Contact / Grievance' },
-];
-
-// Social handles are placeholders until the founder creates the accounts.
-const SOCIALS = [
-  { label: 'Instagram', icon: Camera },
-  { label: 'X / Twitter', icon: AtSign },
-  { label: 'Telegram', icon: Send },
+const GROUPS = [
+  {
+    title: 'Explore',
+    links: [
+      { href: '/#companions', label: 'Companions' },
+      { href: '/#pricing', label: 'Pricing' },
+      { href: '/#questions', label: 'Questions' },
+    ],
+  },
+  {
+    title: 'Pampr',
+    links: [
+      { href: '/about', label: 'About' },
+      { href: '/contact', label: 'Contact and grievance' },
+    ],
+  },
+  {
+    title: 'Legal',
+    links: [
+      { href: '/privacy', label: 'Privacy policy' },
+      { href: '/terms', label: 'Terms of service' },
+    ],
+  },
 ];
 
 export function SiteFooter() {
   return (
-    <footer className="mt-4 border-t border-white/5 bg-zinc-950">
-      <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <span className="bg-gradient-to-r from-rose-400 to-fuchsia-400 bg-clip-text text-xl font-extrabold tracking-tight text-transparent">pampr</span>
-          <p className="max-w-xs text-sm text-zinc-400">AI companion & lifestyle content platform. For adults 18+.</p>
-          <div className="mt-1 flex gap-2">
-            {SOCIALS.map(({ label, icon: Icon }) => (
-              <span key={label} title={`${label} (coming soon)`} aria-label={`${label} (coming soon)`} className="rounded-full border border-white/10 p-2 text-zinc-500">
-                <Icon className="size-4" />
-              </span>
-            ))}
-          </div>
+    <footer className="border-t border-blush/10 bg-wine-950">
+      <div className="shell grid gap-12 py-14 sm:py-16 lg:grid-cols-[1.4fr_2fr]">
+        <div className="flex flex-col items-start gap-3">
+          <Logo />
+          <p className="max-w-xs leading-relaxed text-dusk">AI companions who make tonight about you. For adults 18 and over.</p>
+          <a href={`mailto:${SUPPORT_EMAIL}`} className="inline-flex min-h-11 items-center text-blush underline decoration-blush/40 underline-offset-4 hover:text-cream">
+            {SUPPORT_EMAIL}
+          </a>
         </div>
-        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-2 text-sm sm:flex sm:gap-6">
-          {LINKS.map((l) => (
-            <Link key={l.href} href={l.href} className="text-zinc-300 hover:text-white">
-              {l.label}
-            </Link>
+        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3">
+          {GROUPS.map((g) => (
+            <div key={g.title}>
+              <h2 className="text-sm font-semibold text-champagne">{g.title}</h2>
+              <ul className="mt-2">
+                {g.links.map((l) => (
+                  <li key={l.href}>
+                    <Link href={l.href} className="inline-flex min-h-11 items-center text-blush transition-colors hover:text-cream">
+                      {l.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
         </nav>
       </div>
-      <div className="border-t border-white/5">
-        <p className="mx-auto max-w-5xl px-4 py-4 text-xs text-zinc-500">© {COPYRIGHT_YEAR} Pampr. All rights reserved. All characters are fictional AI personas and are 18+.</p>
+      <div className="border-t border-blush/10">
+        <p className="shell py-6 text-sm leading-relaxed text-dusk">© {COPYRIGHT_YEAR} Pampr. Every companion is a fictional AI character and is written as an adult.</p>
       </div>
     </footer>
   );

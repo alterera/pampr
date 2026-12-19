@@ -10,6 +10,13 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // The addresses that were submitted to Google's branding form.
+  async redirects() {
+    return [
+      { source: "/privacy-policy", destination: "/privacy", permanent: false },
+      { source: "/terms-of-service", destination: "/terms", permanent: false },
+    ];
+  },
 };
 
 export default nextConfig;

@@ -1,12 +1,111 @@
 import type { Metadata } from 'next';
-import { DraftNotice, InfoPage } from '@/components/info-page';
+import Link from 'next/link';
+import { LegalPage, type LegalSection } from '@/components/legal-page';
+import { BUSINESS_ADDRESS, BUSINESS_NAME, SUPPORT_EMAIL } from '@/lib/site';
 
-export const metadata: Metadata = { title: 'Terms of Service — Pampr' };
+// Follows how credits and Premium work in the app today. A lawyer should review this text before launch.
+
+export const metadata: Metadata = {
+  title: 'Terms of service',
+  description: 'The rules for using Pampr, including credits, Premium, refunds and what isn’t allowed.',
+  alternates: { canonical: '/terms' },
+};
+
+const email = <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>;
+
+const SECTIONS: LegalSection[] = [
+  {
+    id: 'agreement',
+    title: 'Our agreement',
+    body: (
+      <p>
+        These terms are between you and {BUSINESS_NAME}, {BUSINESS_ADDRESS}. By creating an account or using Pampr, you accept them, along with our <Link href="/privacy">privacy policy</Link>.
+      </p>
+    ),
+  },
+  {
+    id: 'adults-only',
+    title: 'You must be 18 or over',
+    body: <p>Pampr includes mature content. You must be at least 18, and old enough to view such content where you live. We may close any account that we believe belongs to someone younger.</p>,
+  },
+  {
+    id: 'ai-characters',
+    title: 'Companions are AI characters',
+    body: (
+      <>
+        <p>Every companion is fictional. No real person is writing the replies, and any resemblance to a real person is unintended. AI replies can be wrong or unexpected.</p>
+        <p>Nothing a companion says is medical, legal, financial or mental-health advice. If you’re in crisis in India, call Tele-MANAS on 14416, or 112 in an emergency.</p>
+      </>
+    ),
+  },
+  {
+    id: 'your-account',
+    title: 'Your account',
+    body: <p>Give accurate details, keep your password private and don’t share your account. Tell us quickly if you think someone else is using it.</p>,
+  },
+  {
+    id: 'credits',
+    title: 'Credits',
+    body: <p>Credits pay for messages, posts and media inside Pampr. The cost is shown in the app, and a message is charged only after a full reply arrives. Credits don’t expire while your account is open. They aren’t money, and can’t be transferred or exchanged for cash.</p>,
+  },
+  {
+    id: 'premium',
+    title: 'Premium',
+    body: <p>Premium is a one-time payment for the number of months you choose. It starts when your payment is confirmed, ends when that time is up, and never renews by itself. What’s included is shown before you pay. Profile posts may still need credits.</p>,
+  },
+  {
+    id: 'refunds',
+    title: 'Payments and refunds',
+    body: (
+      <>
+        <p>Cashfree processes payments in Indian rupees. If you were charged and didn’t receive your credits or Premium, write to {email} with the order details. We’ll add what you paid for or refund you.</p>
+        <p>Credits you’ve spent, media you’ve unlocked and Premium time you’ve used are normally not refundable. This doesn’t limit any refund right the law gives you.</p>
+      </>
+    ),
+  },
+  {
+    id: 'not-allowed',
+    title: 'What isn’t allowed',
+    body: (
+      <ul>
+        <li>Any sexual content involving someone under 18, including in role-play. We’ll close the account and may report it.</li>
+        <li>Anything illegal, or that threatens, harasses or exploits a real person.</li>
+        <li>Copying, recording, reselling or publishing companions, photos or videos.</li>
+        <li>Attacking, overloading or reverse-engineering the service, or using bots on it.</li>
+      </ul>
+    ),
+  },
+  {
+    id: 'content',
+    title: 'Content and ownership',
+    body: <p>Pampr and its characters, photos and videos belong to us or our licensors. Unlocking something lets you view it in the app for personal use. What you write stays yours; you allow us to process it so we can run the service.</p>,
+  },
+  {
+    id: 'ending',
+    title: 'Closing an account',
+    body: <p>You can ask us to close your account at any time. We may suspend or close an account that breaks these terms. Where it’s reasonable, we’ll tell you why.</p>,
+  },
+  {
+    id: 'liability',
+    title: 'Our responsibility to you',
+    body: <p>We work to keep Pampr available, but we can’t promise it will never fail or that every reply will suit you. As far as the law allows, we aren’t liable for indirect losses, and our total liability is limited to what you paid us in the previous 12 months.</p>,
+  },
+  {
+    id: 'law',
+    title: 'Law and disputes',
+    body: (
+      <p>
+        Indian law applies, and the courts in Bengaluru, Karnataka have jurisdiction. Please <Link href="/contact">contact us</Link> first; most problems can be solved with an email.
+      </p>
+    ),
+  },
+  {
+    id: 'changes',
+    title: 'Changes to these terms',
+    body: <p>We may update these terms, and we’ll change the date at the top when we do. We’ll tell you about significant changes in the app or by email.</p>,
+  },
+];
 
 export default function TermsPage() {
-  return (
-    <InfoPage title="Terms of Service">
-      <DraftNotice />
-    </InfoPage>
-  );
+  return <LegalPage title="Terms of service" intro="The house rules, in plain language, so you can relax and enjoy yourself." updated="19 December 2026" sections={SECTIONS} />;
 }
