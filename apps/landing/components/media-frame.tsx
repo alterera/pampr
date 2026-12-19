@@ -47,7 +47,7 @@ export function MediaFrame({ slot, instance = 'a', sizes, priority = false, labe
         <>
           <Blinds id={`blinds-${slot}-${instance}`} tone={media.tone} />
           {label && (
-            <span className="absolute bottom-0 right-0 bg-ink px-3 py-1.5 text-xs text-white">
+            <span className="absolute bottom-3 right-3 rounded-full bg-ink px-3 py-1.5 text-xs text-white">
               {media.kind === 'video' ? 'Video' : 'Photo'} {media.size}
             </span>
           )}

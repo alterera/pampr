@@ -6,6 +6,8 @@
   --color-bone: #f4f1f0;
   --color-red: #e00a30;
   --ease-cut: cubic-bezier(0.16, 1, 0.3, 1);
+  /* A small overshoot, like a touch on iOS. */
+  --ease-spring: cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
 /* Text and rule colours follow the section's tone (.tone-*), so components never pick them by hand. */
@@ -15,6 +17,7 @@
   --color-fg: var(--fg);
   --color-muted: var(--muted);
   --color-rule: var(--rule);
+  --color-card: var(--card);
 }
 
 @layer base {
@@ -23,23 +26,29 @@
     --surface: var(--color-ink);
     --fg: #ffffff;
     --muted: #c5bbbd;
-    --rule: rgb(255 255 255 / 0.18);
+    --rule: rgb(255 255 255 / 0.14);
+    --card: rgb(255 255 255 / 0.065);
+    --glass: linear-gradient(rgb(255 255 255 / 0.17), rgb(255 255 255 / 0.08));
+    --glass-solid: #2b2225;
+    --glass-light:
+      0 10px 28px -10px rgb(0 0 0 / 0.5), inset 0 1px 2px rgb(255 255 255 / 0.22), inset 0 -6px 12px -8px rgb(255 255 255 / 0.2);
+    --her: #2b272a;
+    --her-text: #ffffff;
   }
   .tone-light {
     --surface: var(--color-bone);
     --fg: var(--color-ink);
     --muted: #574c4e;
-    --rule: rgb(12 9 10 / 0.18);
-  }
-  .tone-red {
-    --surface: var(--color-red);
-    --fg: #ffffff;
-    --muted: #ffffff;
-    --rule: rgb(255 255 255 / 0.4);
+    --rule: rgb(12 9 10 / 0.12);
+    --card: #ffffff;
+    --glass: linear-gradient(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.55));
+    --glass-solid: #ffffff;
+    --glass-light: 0 8px 24px -10px rgb(60 20 30 / 0.28), 0 0 0 1px rgb(12 9 10 / 0.06), inset 0 1px 2px #ffffff;
+    --her: #e3e0e1;
+    --her-text: var(--color-ink);
   }
   .tone-dark,
-  .tone-light,
-  .tone-red {
+  .tone-light {
     background-color: var(--surface);
     color: var(--muted);
   }
@@ -69,6 +78,20 @@
   summary::-webkit-details-marker {
     display: none;
   }
+  /* Answers slide open where the browser can animate to "auto". */
+  details {
+    interpolate-size: allow-keywords;
+  }
+  details::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition:
+      block-size 400ms var(--ease-cut),
+      content-visibility 400ms allow-discrete;
+  }
+  details[open]::details-content {
+    block-size: auto;
+  }
 }
 
 @utility shell {
@@ -82,29 +105,18 @@
 }
 
 @utility section-y {
-  padding-block: 5rem;
+  padding-block: 4.5rem;
   @variant sm {
     padding-block: 6.5rem;
   }
   @variant lg {
-    padding-block: 8rem;
+    padding-block: 9rem;
   }
 }
 
-/* The display voice: Archivo, narrow and heavy. Set the size next to it. */
-@utility display {
-  font-weight: 780;
-  font-variation-settings: "wdth" 72;
-  letter-spacing: -0.02em;
-  word-spacing: 0.07em;
-  line-height: 0.94;
-  color: var(--fg);
-}
-
-/* The quiet display voice: Archivo at its natural width, light. Set the size next to it. */
+/* The display voice: Archivo, light. Set the size next to it. */
 @utility display-light {
   font-weight: 340;
-  font-variation-settings: "wdth" 100;
   letter-spacing: -0.03em;
   word-spacing: 0.06em;
   line-height: 1.12;
@@ -112,15 +124,16 @@
 }
 
 @utility title-lg {
-  @apply display;
-  font-size: clamp(2.75rem, 1.6rem + 4.6vw, 5.5rem);
+  @apply display-light;
+  font-size: clamp(2.25rem, 1.5rem + 3vw, 4.5rem);
 }
 
 @utility title-sm {
-  @apply display;
-  font-size: clamp(1.75rem, 1.5rem + 0.9vw, 2.25rem);
-  line-height: 1;
-  letter-spacing: -0.01em;
+  font-size: clamp(1.3rem, 1.2rem + 0.4vw, 1.55rem);
+  font-weight: 480;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  color: var(--fg);
 }
 
 /* Text link inside copy. */
@@ -135,16 +148,115 @@
   }
 }
 
-/* A colour slides across the button from the left. Set --fill and the hover text colour. */
-@utility fill-hover {
-  background-image: linear-gradient(var(--fill), var(--fill));
-  background-repeat: no-repeat;
-  background-size: 0% 100%;
+/* The one size for every button and pill on the site. */
+@utility btn {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  padding-inline: 1.125rem;
+  font-size: 0.9375rem;
+  font-weight: 520;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  cursor: pointer;
   transition:
-    background-size 350ms var(--ease-cut),
-    color 200ms;
-  &:hover {
-    background-size: 100% 100%;
+    scale 450ms var(--ease-spring),
+    filter 250ms,
+    background-color 250ms;
+  &:active {
+    scale: 0.95;
+  }
+  @variant hover {
+    filter: brightness(1.12);
+  }
+}
+
+/*
+ * Glass, after iOS 27: more tint and frost than iOS 26, so text stays readable on anything. Blur and colour come from
+ * the page behind; the light catches two opposite corners of the edge. For controls and labels, not for page surfaces.
+ * Never nest one inside another: the inner one can't see the page. Give a bar a .glass child behind its content instead.
+ */
+@layer components {
+  .glass,
+  .glass-thick,
+  .glass-red {
+    position: relative;
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(14px) saturate(1.8);
+    backdrop-filter: blur(14px) saturate(1.8);
+    box-shadow: var(--glass-light);
+  }
+  .glass-thick {
+    background: linear-gradient(rgb(38 29 32 / 0.74), rgb(22 16 18 / 0.8));
+    -webkit-backdrop-filter: blur(28px) saturate(1.9);
+    backdrop-filter: blur(28px) saturate(1.9);
+  }
+  .glass-red {
+    background: linear-gradient(rgb(230 20 58 / 0.95), rgb(200 6 40 / 0.95));
+    box-shadow:
+      0 10px 28px -10px rgb(224 10 48 / 0.6),
+      inset 0 1px 2px rgb(255 255 255 / 0.45),
+      inset 0 -6px 12px -8px rgb(255 255 255 / 0.4);
+  }
+  .glass::before,
+  .glass-thick::before,
+  .glass-red::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(135deg, rgb(255 255 255 / 0.65), rgb(255 255 255 / 0.1) 32%, rgb(255 255 255 / 0.06) 66%, rgb(255 255 255 / 0.42));
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .glass,
+    .glass-thick {
+      background: var(--glass-solid, #2b2225);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  /* Message bubbles, as in iMessage: grey from her, blue from you, with the little tail. */
+  .bubble {
+    position: relative;
+    isolation: isolate;
+    width: fit-content;
+    border-radius: 1.2rem;
+    padding: 0.5rem 0.85rem;
+    font-family: -apple-system, BlinkMacSystemFont, var(--font-archivo), system-ui, sans-serif;
+    font-size: 1rem;
+    line-height: 1.32;
+    text-align: left;
+    background: var(--her);
+    color: var(--her-text);
+  }
+  .bubble-you {
+    background: #006ee0;
+    color: #ffffff;
+  }
+  .bubble::after {
+    content: "";
+    position: absolute;
+    z-index: -1; /* behind the words, in front of the bubble */
+    bottom: 0;
+    left: -6px;
+    width: 26px;
+    height: 18px;
+    background: inherit;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='18'%3E%3Cpath d='M6 0V6C6 11.5 4 15.4 0 17.4C4.5 18.3 8.5 17.4 11 15.6C14 17.3 19 18 26 18V0Z'/%3E%3C/svg%3E") no-repeat;
+  }
+  .bubble-you::after {
+    left: auto;
+    right: -6px;
+    transform: scaleX(-1);
   }
 }
 
@@ -192,6 +304,9 @@
   .cut-in {
     animation: cut-in 0.8s var(--ease-cut) both;
     animation-delay: calc(var(--i, 0) * 90ms);
+  }
+  .pop {
+    animation: pop 0.5s var(--ease-spring) both;
   }
   .blade-in {
     animation: blade-in 1s var(--ease-cut) both 150ms;
@@ -241,6 +356,16 @@
       animation-timeline: view();
       animation-range: entry 0px entry 180px;
     }
+    /* The card in the middle of the row comes forward. */
+    .deck > li {
+      animation: deck linear both;
+      animation-timeline: view(inline);
+    }
+    .bloom-on-view .ring {
+      animation: open linear both;
+      animation-timeline: view();
+      animation-range: entry 25% entry 100%;
+    }
   }
 }
 
@@ -266,6 +391,28 @@
   }
   to {
     clip-path: inset(-10% -5% -20% -5%);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.7;
+    translate: 0 10px;
+  }
+}
+@keyframes deck {
+  0%,
+  100% {
+    scale: 0.9;
+  }
+  30%,
+  70% {
+    scale: 1;
+  }
+}
+@keyframes open {
+  from {
+    --open: 0;
   }
 }
 @keyframes blade-in {

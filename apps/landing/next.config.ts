@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // AVIF first: roughly a third smaller than WebP for photos.
+  images: { formats: ['image/avif', 'image/webp'] },
   // The addresses that were submitted to Google's branding form.
   async redirects() {
     return [

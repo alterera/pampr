@@ -44,7 +44,7 @@ export function SiteFooter() {
         <nav aria-label="Footer" className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3">
           {GROUPS.map((g) => (
             <div key={g.title}>
-              <h2 className="font-bold text-fg">{g.title}</h2>
+              <h2 className="font-medium text-fg">{g.title}</h2>
               <ul className="mt-2">
                 {g.links.map((l) => (
                   <li key={l.href}>

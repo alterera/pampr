@@ -39,9 +39,9 @@ export default function AboutPage() {
         <h2 id="beliefs-title" className="title-lg reveal">
           What we believe
         </h2>
-        <ul className="mt-14 grid gap-x-12 gap-y-12 sm:grid-cols-2">
+        <ul className="mt-10 grid gap-4 sm:mt-14 sm:grid-cols-2">
           {BELIEFS.map((b) => (
-            <li key={b.title} className="border-t-2 border-fg pt-6">
+            <li key={b.title} className="rounded-[1.75rem] bg-card p-6 sm:p-8">
               <h3 className="title-sm">{b.title}</h3>
               <p className="mt-3 text-lg leading-relaxed">{b.text}</p>
             </li>

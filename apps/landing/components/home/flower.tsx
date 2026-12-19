@@ -55,6 +55,14 @@ const FLOWERS: Record<FlowerKind, { rings: Ring[]; lift: number; lean: number; h
   },
 };
 
+/** The flower's own colours for its label: plain text while it's a bud, a filled pill once it's picked. */
+export const FLOWER_LABEL: Record<FlowerKind, { text: string; pill: string }> = {
+  lily: { text: 'text-[#f1ebc4]', pill: 'bg-linear-to-b from-white to-[#d9d27f] text-ink' },
+  rose: { text: 'text-[#ff6f8c]', pill: 'bg-linear-to-b from-[#e0183f] to-[#8c0a26] text-white' },
+  peony: { text: 'text-[#ffb69b]', pill: 'bg-linear-to-b from-[#ffd0bc] to-[#f58a6b] text-ink' },
+  aster: { text: 'text-[#c3b2f8]', pill: 'bg-linear-to-b from-[#ddd3fd] to-[#9f86ea] text-ink' },
+};
+
 /** One petal, growing up from 0,0. */
 function petalPath({ length: l, width: w, pointed }: Ring) {
   return pointed
@@ -71,31 +79,31 @@ function angles({ petals, offset = 0 }: Ring) {
  * A flower that really opens: every petal fans out from the bud by the same amount, --open (0 to 1), which
  * globals.css animates on each ring (.bud and .bloom). Drawn in code, so there is nothing to download.
  */
-export function Flower({ kind, open }: { kind: FlowerKind; open: boolean }) {
+export function Flower({ kind, open, id = kind }: { kind: FlowerKind; open: boolean; id?: string }) {
   const { rings, lift, lean, heart } = FLOWERS[kind];
   const y = 150 + lift;
   return (
     <svg viewBox="0 0 300 560" aria-hidden="true" className={`sway h-full w-auto max-w-none overflow-visible ${open ? 'bloom' : 'bud'}`}>
       <defs>
-        <linearGradient id={`${kind}-stem`} gradientUnits="userSpaceOnUse" x1="0" y1={y} x2="0" y2="560">
+        <linearGradient id={`${id}-stem`} gradientUnits="userSpaceOnUse" x1="0" y1={y} x2="0" y2="560">
           <stop stopColor="#5d7a45" />
           <stop offset="1" stopColor="#5d7a45" stopOpacity="0" />
         </linearGradient>
         {rings.map((r, i) => (
-          <linearGradient key={i} id={`${kind}-${i}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={-r.length}>
+          <linearGradient key={i} id={`${id}-${i}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={-r.length}>
             <stop stopColor={r.color[0]} />
             <stop offset="0.85" stopColor={r.color[1]} />
           </linearGradient>
         ))}
       </defs>
-      <g fill="none" stroke={`url(#${kind}-stem)`} strokeWidth="5" strokeLinecap="round">
+      <g fill="none" stroke={`url(#${id}-stem)`} strokeWidth="5" strokeLinecap="round">
         <path d={`M150 ${y}C${150 + lean} ${y + 120} ${150 - lean} ${y + 240} ${150 + lean * 0.4} 560`} />
       </g>
-      <path d={`M${150 + lean * 0.3} ${y + 190}c${lean > 0 ? -14 : 14} -44 ${lean > 0 ? -46 : 46} -66 ${lean > 0 ? -74 : 74} -72c${lean > 0 ? 6 : -6} 36 ${lean > 0 ? 30 : -30} 66 ${lean > 0 ? 74 : -74} 72Z`} fill={`url(#${kind}-stem)`} />
+      <path d={`M${150 + lean * 0.3} ${y + 190}c${lean > 0 ? -14 : 14} -44 ${lean > 0 ? -46 : 46} -66 ${lean > 0 ? -74 : 74} -72c${lean > 0 ? 6 : -6} 36 ${lean > 0 ? 30 : -30} 66 ${lean > 0 ? 74 : -74} 72Z`} fill={`url(#${id}-stem)`} />
       <g transform={`translate(150 ${y})`}>
         <path d="M0 14C-26 4 -30 -22 -24 -44C-10 -36 -3 -24 0 -12C3 -24 10 -36 24 -44C30 -22 26 4 0 14Z" fill="#4c6638" />
         {rings.map((r, i) => (
-          <g key={i} className="ring" style={{ transitionDelay: `${i * 110}ms` }} fill={`url(#${kind}-${i})`} stroke={r.color[0]} strokeOpacity="0.45">
+          <g key={i} className="ring" style={{ transitionDelay: `${i * 110}ms` }} fill={`url(#${id}-${i})`} stroke={r.color[0]} strokeOpacity="0.45">
             {angles(r).map((a) => (
               <path key={a} d={petalPath(r)} className="petal" style={{ '--a': `${a}deg` } as CSSProperties} />
             ))}

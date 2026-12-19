@@ -29,13 +29,13 @@ export default function ContactPage() {
         </p>
       </PageIntro>
       <div className="shell pb-24 sm:pb-32">
-        <ul className="grid border-l border-t border-rule lg:grid-cols-3">
+        <ul className="grid gap-4 lg:grid-cols-3">
           {TOPICS.map((t) => (
-            <li key={t.title} className="border-b border-r border-rule">
-              <a href={mail(t.subject)} className="flex h-full flex-col p-7 transition-colors duration-200 hover:bg-red hover:text-white sm:p-10">
+            <li key={t.title} >
+              <a href={mail(t.subject)} className="flex h-full flex-col rounded-[1.75rem] bg-card p-6 transition-colors duration-300 hover:bg-white/12 sm:p-8">
                 <h2 className="title-sm">{t.title}</h2>
                 <p className="mb-8 mt-3 leading-relaxed">{t.text}</p>
-                <span className="mt-auto font-bold text-fg underline decoration-2 underline-offset-4">Email us</span>
+                <span className="mt-auto font-medium text-fg underline underline-offset-4">Email us</span>
               </a>
             </li>
           ))}

@@ -2,83 +2,77 @@ import { Lock, Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { FEATURE_CHAT } from '@/lib/content';
 import { MediaFrame } from '../media-frame';
+import { Bubble } from '../ui';
 
 /** One character in three photos: the point is that it's recognisably the same person. */
 function CharacterArt() {
   return (
-    <div className="absolute inset-0 grid grid-cols-[1.7fr_1fr] grid-rows-2 gap-1.5 p-5 pb-0 sm:p-6 sm:pb-0">
-      <MediaFrame slot="featureFace" sizes="(min-width: 1024px) 230px, 55vw" label={false} className="row-span-2" />
-      <MediaFrame slot="featureFaceDay" sizes="140px" label={false} className="transition-[translate] duration-500 ease-cut group-hover:-translate-y-1.5" />
-      <MediaFrame slot="featureFaceNight" sizes="140px" label={false} />
-      <p className="absolute bottom-0 left-0 flex items-baseline gap-3 bg-red px-5 py-3 text-white">
-        <span className="title-sm !text-white">Aanya</span> 24, Mumbai
-      </p>
+    <div className="absolute inset-0 grid grid-cols-[1.7fr_1fr] grid-rows-2 gap-2 p-3">
+      <MediaFrame slot="featureFace" sizes="(min-width: 1024px) 230px, 55vw" label={false} className="row-span-2 rounded-3xl" />
+      <MediaFrame slot="featureFaceDay" sizes="140px" label={false} className="rounded-3xl" />
+      <MediaFrame slot="featureFaceNight" sizes="140px" label={false} className="rounded-3xl" />
+      <p className="tone-dark glass !absolute bottom-6 left-6 rounded-full px-4 py-2 text-fg">Aanya, 24, Mumbai</p>
     </div>
   );
 }
 
 function ChatArt() {
   return (
-    <div className="absolute inset-x-[11%] bottom-0 top-8 flex flex-col border-x-[6px] border-t-[6px] border-ink bg-white transition-[translate] duration-500 ease-cut group-hover:-translate-y-2">
-      <div className="flex items-center gap-3 border-b border-rule bg-ink p-3">
-        <MediaFrame slot="aanya" instance="chat" sizes="44px" label={false} className="size-11 shrink-0" />
-        <p className="font-bold text-white">Aanya</p>
+    <div className="absolute inset-0 flex flex-col">
+      <div className="flex flex-col items-center gap-1 border-b border-rule py-3 text-sm text-fg">
+        <MediaFrame slot="aanya" instance="chat" sizes="44px" label={false} className="size-11 rounded-full" />
+        Aanya
       </div>
-      <ul className="flex flex-1 flex-col justify-center gap-2 p-3 text-[0.95rem] leading-snug">
+      <div className="flex flex-1 flex-col justify-center gap-2 px-5 sm:px-6">
         {FEATURE_CHAT.map((line) => (
-          <li key={line.text} className={`reveal max-w-[86%] px-3.5 py-2.5 ${line.from === 'you' ? 'self-end bg-red text-white' : 'self-start bg-bone text-ink'}`}>
-            <span className="sr-only">{line.from === 'you' ? 'You: ' : 'Aanya: '}</span>
+          <Bubble key={line.text} from={line.from} name="Aanya" className="reveal max-w-[84%]">
             {line.text}
-          </li>
+          </Bubble>
         ))}
-      </ul>
+      </div>
     </div>
   );
 }
 
-/** Photos arrive blurred and stay that way until the visitor unlocks them, exactly as in the app. */
+/** Photos arrive blurred and stay that way until the visitor unlocks them, exactly as in the app. Here it's a checkbox. */
 function MediaArt() {
   return (
     <>
-      <div className="absolute left-[8%] top-[8%] w-[56%] -rotate-4 border-[6px] border-white transition-[rotate,translate] duration-500 ease-cut group-hover:-translate-x-2 group-hover:-rotate-8">
-        <MediaFrame slot="featureVideo" sizes="(min-width: 1024px) 220px, 50vw" label={false} className="aspect-[4/5]" />
-        <span className="absolute left-3 top-3 flex items-center gap-1.5 bg-ink px-2.5 py-1.5 text-sm font-semibold text-white">
-          <Play aria-hidden="true" className="size-3.5 fill-current" /> Video
+      <div className="absolute left-[8%] top-[8%] w-[54%] -rotate-4">
+        <MediaFrame slot="featureVideo" sizes="(min-width: 1024px) 220px, 50vw" label={false} className="aspect-[4/5] rounded-3xl" />
+        <span className="glass !absolute left-3 top-3 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm text-fg">
+          <Play aria-hidden="true" className="size-3 fill-current" /> Video
         </span>
       </div>
-      <div className="absolute bottom-[9%] right-[8%] w-[56%] rotate-5 border-[6px] border-white transition-[rotate,translate] duration-500 ease-cut group-hover:translate-x-2 group-hover:rotate-9">
-        <div className="overflow-clip">
-          <MediaFrame slot="featurePhoto" sizes="(min-width: 1024px) 220px, 50vw" label={false} className="aspect-[4/5] scale-110 blur-md" />
-        </div>
-        <span className="absolute inset-0 m-auto flex h-fit w-fit items-center gap-2 bg-white px-3.5 py-2.5 font-bold text-ink">
-          <Lock aria-hidden="true" className="size-4" /> For you
+      <label className="group/lock absolute bottom-[8%] right-[8%] w-[54%] rotate-5 cursor-pointer overflow-clip rounded-3xl shadow-2xl has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-fg">
+        <input type="checkbox" className="peer sr-only" aria-label="Unlock the sample photo" />
+        <MediaFrame slot="featurePhoto" sizes="(min-width: 1024px) 220px, 50vw" label={false} className="aspect-[4/5] scale-135 blur-lg transition-[filter,scale] duration-1000 ease-cut peer-checked:scale-100 peer-checked:blur-none" />
+        <span className="glass !absolute inset-0 m-auto flex h-11 w-fit items-center gap-2 rounded-full px-4 font-medium text-fg transition-[opacity,scale] duration-500 ease-cut peer-checked:scale-75 peer-checked:opacity-0">
+          <Lock aria-hidden="true" className="size-4" /> Unlock
         </span>
-      </div>
+      </label>
     </>
   );
 }
 
 // Only what the app does today: no voice or video calls.
-const FEATURES: { kind: string; title: string; text: string; panel: string; art: ReactNode }[] = [
+const FEATURES: { title: string; text: string; tone: string; art: ReactNode }[] = [
   {
-    kind: 'Characters',
     title: 'The same her, every time',
     text: 'One face, one city, one temper. She’s recognisably herself in every photo and every reply.',
-    panel: 'bg-[#e3dcda]',
+    tone: 'bg-card',
     art: <CharacterArt />,
   },
   {
-    kind: 'Chat',
     title: 'She picks up where you left off',
     text: 'Talk in Hinglish, Hindi or English. She remembers what you told her, and brings it up when it matters.',
-    panel: 'bg-red',
+    tone: 'bg-card',
     art: <ChatArt />,
   },
   {
-    kind: 'Photos and video',
     title: 'She sends you something',
-    text: 'Photos and videos land right in your chat when the mood is right. They arrive blurred. Unlocking is up to you.',
-    panel: 'bg-ink',
+    text: 'Photos and videos land right in your chat. They arrive blurred, and unlocking is up to you.',
+    tone: 'tone-dark',
     art: <MediaArt />,
   },
 ];
@@ -90,14 +84,13 @@ export function Features() {
         <h2 id="features-title" className="title-lg reveal">
           <span className="inline-block">Looks real.</span> <span className="inline-block">Remembers you.</span> <span className="inline-block">Sends proof.</span>
         </h2>
-        <ul className="mt-12 grid gap-x-8 gap-y-14 sm:mt-14 lg:grid-cols-3">
+        <ul className="mt-10 grid gap-x-6 gap-y-12 sm:mt-16 lg:grid-cols-3">
           {FEATURES.map((f) => (
-            <li key={f.kind} className="group grid items-center gap-x-10 gap-y-6 sm:grid-cols-2 lg:grid-cols-1 lg:content-start">
-              <div className={`relative aspect-[1/1.08] overflow-clip ${f.panel}`}>{f.art}</div>
-              <div>
-                <p>{f.kind}</p>
-                <h3 className="title-sm mt-2">{f.title}</h3>
-                <p className="mt-4 text-lg leading-relaxed">{f.text}</p>
+            <li key={f.title} className="grid items-center gap-x-10 gap-y-6 sm:grid-cols-2 lg:grid-cols-1 lg:content-start">
+              <div className={`relative aspect-square overflow-clip rounded-[2rem] ${f.tone}`}>{f.art}</div>
+              <div className="lg:px-2">
+                <h3 className="title-sm">{f.title}</h3>
+                <p className="mt-3 max-w-md leading-relaxed sm:text-lg sm:leading-relaxed">{f.text}</p>
               </div>
             </li>
           ))}

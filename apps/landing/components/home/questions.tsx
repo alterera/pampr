@@ -10,7 +10,7 @@ export function Questions() {
           <h2 id="questions-title" className="title-lg reveal">
             Before you lean in
           </h2>
-          <p className="reveal mt-6 max-w-sm text-lg leading-relaxed">
+          <p className="reveal mt-5 max-w-sm leading-relaxed sm:text-lg sm:leading-relaxed">
             Something else on your mind?{' '}
             <Link href="/contact" className="inline-link">
               Ask us
@@ -18,14 +18,14 @@ export function Questions() {
             .
           </p>
         </div>
-        <div className="border-t border-rule">
+        <div className="self-start rounded-[1.75rem] bg-card px-5 sm:px-8">
           {FAQS.map((f) => (
-            <details key={f.q} name="faq" className="group border-b border-rule">
-              <summary className="flex min-h-18 cursor-pointer list-none items-center justify-between gap-6 py-5 text-xl font-bold text-fg">
+            <details key={f.q} name="faq" className="group border-b border-rule last:border-0">
+              <summary className="flex min-h-15 cursor-pointer list-none items-center justify-between gap-6 py-4 text-fg sm:text-lg">
                 {f.q}
-                <Plus aria-hidden="true" className="size-6 shrink-0 text-red transition-[rotate] duration-300 ease-cut group-open:rotate-45" />
+                <Plus aria-hidden="true" strokeWidth={1.75} className="size-5 shrink-0 transition-[rotate] duration-300 ease-cut group-open:rotate-45" />
               </summary>
-              <p className="max-w-2xl pb-8 pr-8 text-lg leading-relaxed">{f.a}</p>
+              <p className="max-w-2xl pb-6 pr-8 leading-relaxed">{f.a}</p>
             </details>
           ))}
         </div>

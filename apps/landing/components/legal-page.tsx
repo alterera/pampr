@@ -17,7 +17,7 @@ export function LegalPage({ title, intro, updated, sections }: { title: string; 
       </PageIntro>
       <div className="shell grid gap-12 pb-24 sm:pb-32 lg:grid-cols-[16rem_1fr] lg:gap-20">
         <nav aria-label="On this page" className="lg:sticky lg:top-28 lg:max-h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto">
-          <h2 className="font-bold text-fg">On this page</h2>
+          <h2 className="font-medium text-fg">On this page</h2>
           <ul className="mt-2 grid sm:grid-cols-2 sm:gap-x-6 lg:grid-cols-1">
             {sections.map((s) => (
               <li key={s.id}>
@@ -34,7 +34,7 @@ export function LegalPage({ title, intro, updated, sections }: { title: string; 
               <h2 id={`${s.id}-title`} className="title-sm">
                 {s.title}
               </h2>
-              <div className="mt-4 flex flex-col gap-4 text-[1.0625rem] leading-[1.75] [&_a]:inline-link [&_li]:pl-1.5 [&_strong]:font-bold [&_strong]:text-fg [&_ul]:flex [&_ul]:list-disc [&_ul]:flex-col [&_ul]:gap-2.5 [&_ul]:pl-5 [&_ul]:marker:text-red">
+              <div className="mt-4 flex flex-col gap-4 text-[1.0625rem] leading-[1.75] [&_a]:inline-link [&_li]:pl-1.5 [&_strong]:font-medium [&_strong]:text-fg [&_ul]:flex [&_ul]:list-disc [&_ul]:flex-col [&_ul]:gap-2.5 [&_ul]:pl-5 [&_ul]:marker:text-red">
                 {s.body}
               </div>
             </section>

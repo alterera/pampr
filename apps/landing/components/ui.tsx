@@ -3,23 +3,33 @@ import type { ReactNode } from 'react';
 
 export function Logo() {
   return (
-    <Link href="/" className="display inline-flex min-h-11 items-center text-[1.9rem] !leading-none">
+    <Link href="/" className="inline-flex min-h-11 items-center text-2xl font-semibold tracking-[-0.045em] text-fg">
       pampr
     </Link>
   );
 }
 
 const BUTTON = {
-  solid: 'bg-red text-white [--fill:var(--color-white)] hover:text-ink',
-  line: 'border-2 border-fg text-fg [--fill:var(--fg)] hover:text-surface',
-  white: 'bg-white text-ink [--fill:var(--color-ink)] hover:text-white',
+  red: 'glass-red text-white',
+  glass: 'glass text-fg',
+  white: 'bg-white text-ink',
 };
 
-/** A link that looks like a button. Pass an absolute URL for the app, or a path / #anchor for this site. */
-export function ButtonLink({ href, variant = 'solid', className = '', children }: { href: string; variant?: keyof typeof BUTTON; className?: string; children: ReactNode }) {
+/** A link that looks like a button; every button is the same height. Pass an absolute URL for the app, or a path / #anchor for this site. */
+export function ButtonLink({ href, variant = 'red', className = '', children }: { href: string; variant?: keyof typeof BUTTON; className?: string; children: ReactNode }) {
   return (
-    <a href={href} className={`fill-hover inline-flex min-h-13 items-center justify-center px-7 text-base font-bold ${BUTTON[variant]} ${className}`}>
+    <a href={href} className={`btn ${BUTTON[variant]} ${className}`}>
       {children}
     </a>
+  );
+}
+
+/** One message in a chat. `name` is read out to people who can't see which side it's on. */
+export function Bubble({ from, name, className = '', children }: { from: 'her' | 'you'; name: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={`bubble ${from === 'you' ? 'bubble-you self-end' : 'self-start'} ${className}`}>
+      <span className="sr-only">{from === 'you' ? 'You: ' : `${name}: `}</span>
+      {children}
+    </div>
   );
 }

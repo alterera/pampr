@@ -5,7 +5,7 @@ import { SiteHeader } from '@/components/site-header';
 import { appHref, SITE_URL } from '@/lib/site';
 import './globals.css';
 
-const archivo = Archivo({ subsets: ['latin', 'latin-ext'], axes: ['wdth'], variable: '--font-archivo' });
+const archivo = Archivo({ subsets: ['latin', 'latin-ext'], variable: '--font-archivo' });
 
 const title = 'Pampr: AI companions who spoil you';
 const description = 'Come here and be looked after. Chat one-on-one with AI companions who listen, flirt and take their time with you, in Hinglish, Hindi or English. 18+.';
@@ -23,7 +23,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="en-IN" data-scroll-behavior="smooth" className={`${archivo.variable} antialiased`}>
       <body className="tone-dark flex min-h-dvh flex-col">
-        <a href="#main" className="sr-only z-[60] bg-white px-5 py-3 font-bold text-ink focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
+        <a href="#main" className="sr-only z-[60] rounded-full bg-white px-5 py-3 font-medium text-ink focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
           Skip to content
         </a>
         <SiteHeader signInHref={appHref('/signin')} />
