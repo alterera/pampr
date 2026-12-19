@@ -15,6 +15,14 @@ catalog:
   react-dom: 19.3.0
   tailwindcss: 4.3.3
 
+# Security patches for packages that other tools pin to an old version. Remove a line once `pnpm audit`
+# stays clean without it. The first two are repeated in apps/api/Dockerfile for the migrate image.
+overrides:
+  cross-spawn@7: ^7.1.1
+  effect@3: ^3.22.1
+  minimatch@10: 11.0.12
+  minimatch@11: 11.0.12
+
 # Packages allowed to run install scripts (pnpm blocks them by default).
 onlyBuiltDependencies:
   - '@prisma/engines'

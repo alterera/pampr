@@ -17,8 +17,9 @@ RUN pnpm install --frozen-lockfile --prod --ignore-scripts --filter @pampr/api
 
 FROM base AS build
 RUN pnpm install --frozen-lockfile --ignore-scripts --filter @pampr/api...
-# Exact locked versions of the two packages the migrate image needs
-RUN cd apps/api && node -e "const v=n=>JSON.parse(require('fs').readFileSync('node_modules/'+n+'/package.json')).version;require('fs').writeFileSync('/migrate-package.json',JSON.stringify({private:true,dependencies:{prisma:v('prisma'),dotenv:v('dotenv')}}))"
+# Exact locked versions of the two packages the migrate image needs. It installs with npm, so the security
+# overrides from pnpm-workspace.yaml are repeated here.
+RUN cd apps/api && node -e "const v=n=>JSON.parse(require('fs').readFileSync('node_modules/'+n+'/package.json')).version;require('fs').writeFileSync('/migrate-package.json',JSON.stringify({private:true,dependencies:{prisma:v('prisma'),dotenv:v('dotenv')},overrides:{'cross-spawn':'^7.1.1',effect:'^3.22.1'}}))"
 COPY packages/contracts packages/contracts
 COPY apps/api apps/api
 # `prisma generate` doesn't connect; prisma.config.ts just needs a value.
