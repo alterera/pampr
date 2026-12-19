@@ -39,7 +39,7 @@ export function AiSettingsAdmin() {
     }
   }
 
-  if (!s) return msg ? <p className="rounded-xl bg-red-500/10 p-4 text-sm text-red-300">{msg}</p> : <div className="h-64 animate-pulse rounded-3xl bg-white/5" />;
+  if (!s) return msg ? <p className="rounded-xl bg-bad/10 p-4 text-sm text-bad">{msg}</p> : <div className="h-64 wait" />;
   const set = (k: keyof typeof draft) => (v: string) => setDraft((d) => ({ ...d, [k]: v }));
 
   return (
@@ -68,7 +68,7 @@ export function AiSettingsAdmin() {
         <button className={primary} disabled={busy || !draft.imageModel || !draft.videoModel}>
           <Save className="size-4" /> Save models
         </button>
-        {msg && <span className="text-sm text-zinc-300">{msg}</span>}
+        {msg && <span className="text-sm text-fg">{msg}</span>}
       </div>
     </form>
   );

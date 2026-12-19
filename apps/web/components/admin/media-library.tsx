@@ -1,12 +1,12 @@
 'use client';
-/* eslint-disable @next/next/no-img-element -- media comes from R2 URLs */
 
-import { Clapperboard, Eye, EyeOff, ImagePlus, Save, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react';
+import { Clapperboard, Eye, EyeOff, ImagePlus, Save, Send, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useApp } from '@/components/providers';
 import type { AdminCompanion, AdminMedia, AiSettings } from '@pampr/contracts';
 import { ModelPicker, useCatalog } from './model-picker';
-import { Card, errMsg, Field, ghost, input, primary } from './ui';
+import { emptyDraft, PostFields, type PostDraft } from './posts';
+import { Card, errMsg, Field, fromLocalInput, ghost, input, primary } from './ui';
 
 /** Admin → Media: a companion's photo/video library. Generate or upload → review → go live. */
 export function MediaLibrary({ companion }: { companion: AdminCompanion }) {
@@ -60,7 +60,7 @@ export function MediaLibrary({ companion }: { companion: AdminCompanion }) {
   return (
     <div className="flex flex-col gap-6">
       {!companion.referenceSheetUrl && (
-        <p className="rounded-2xl border border-amber-400/20 bg-amber-400/10 p-4 text-sm text-amber-100">
+        <p className="rounded-2xl border border-warn/30 bg-warn/15 p-4 text-sm text-warn">
           Tip: upload a <b>reference sheet</b> for {companion.name} (Companions tab → photos) so generated photos keep the same face. Until then the profile photo is used.
         </p>
       )}
@@ -71,22 +71,22 @@ export function MediaLibrary({ companion }: { companion: AdminCompanion }) {
         title={`${companion.name}: library`}
         action={
           items && (
-            <span className="text-xs text-zinc-500">
+            <span className="text-xs text-muted">
               {items.length} items · {live} live
             </span>
           )
         }
       >
         <UploadRow companionId={companion.id} onCreated={upsert} />
-        {error && <p className="mt-3 text-sm text-red-300">{error}</p>}
+        {error && <p className="mt-3 text-sm text-bad">{error}</p>}
         {!items ? (
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {Array.from({ length: 3 }, (_, i) => (
-              <div key={i} className="aspect-[4/5] animate-pulse rounded-2xl bg-white/5" />
+              <div key={i} className="aspect-[4/5] wait" />
             ))}
           </div>
         ) : items.length === 0 ? (
-          <p className="mt-4 rounded-2xl bg-white/5 p-6 text-center text-sm text-zinc-400">No media yet. Generate or upload the first photo above.</p>
+          <p className="mt-4 rounded-2xl bg-card p-6 text-center text-sm text-muted">No media yet. Generate or upload the first photo above.</p>
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {items.map((m) => (
@@ -192,7 +192,7 @@ function Generator({
   return (
     <Card title="Generate with NanoGPT">
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <div role="tablist" className="flex w-fit gap-1 rounded-full border border-white/10 bg-white/5 p-1">
+        <div role="tablist" className="flex w-fit gap-1 rounded-full border border-rule bg-card p-1">
           {(['image', 'video'] as const).map((m) => (
             <button
               key={m}
@@ -203,7 +203,7 @@ function Generator({
                 setMode(m);
                 setModel('');
               }}
-              className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition ${mode === m ? 'bg-white text-zinc-900' : 'text-zinc-300 hover:text-white'}`}
+              className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition ${mode === m ? 'bg-white text-ink' : 'text-fg hover:text-white'}`}
             >
               {m === 'image' ? <ImagePlus className="size-4" /> : <Clapperboard className="size-4" />} {m === 'image' ? 'Photos' : 'Video'}
             </button>
@@ -213,7 +213,7 @@ function Generator({
         {mode === 'video' && (
           <Field label="First frame" hint="Pick a ready photo from the library. The video animates it.">
             {readyImages.length === 0 ? (
-              <p className="text-sm text-zinc-400">Generate or upload a photo first.</p>
+              <p className="text-sm text-muted">Generate or upload a photo first.</p>
             ) : (
               <div className="flex gap-2 overflow-x-auto pb-1">
                 {readyImages.map((m) => (
@@ -221,7 +221,7 @@ function Generator({
                     key={m.id}
                     type="button"
                     onClick={() => setSourceId(m.id)}
-                    className={`relative size-20 shrink-0 overflow-hidden rounded-xl border-2 ${sourceId === m.id ? 'border-rose-500' : 'border-transparent opacity-70 hover:opacity-100'}`}
+                    className={`relative size-20 shrink-0 overflow-hidden rounded-xl border-2 ${sourceId === m.id ? 'border-red' : 'border-transparent opacity-70 hover:opacity-100'}`}
                     title={m.caption}
                   >
                     <img src={m.mediaUrl ?? m.previewUrl ?? ''} alt={m.caption} className="size-full object-cover" />
@@ -290,7 +290,7 @@ function Generator({
               </Field>
             </>
           )}
-          <div className="col-span-2 flex items-end text-xs text-zinc-500">{meta?.priceLabel ? `Cost: ${meta.priceLabel}` : null}</div>
+          <div className="col-span-2 flex items-end text-xs text-muted">{meta?.priceLabel ? `Cost: ${meta.priceLabel}` : null}</div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -298,7 +298,7 @@ function Generator({
             {busy ? <span className="size-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <Wand2 className="size-4" />}
             {busy ? (mode === 'image' ? 'Generating… (up to a minute)' : 'Starting…') : mode === 'image' ? 'Generate photos' : 'Generate video'}
           </button>
-          {msg && <span className="text-sm text-zinc-300">{msg}</span>}
+          {msg && <span className="text-sm text-fg">{msg}</span>}
         </div>
       </form>
     </Card>
@@ -339,13 +339,13 @@ function UploadRow({ companionId, onCreated }: { companionId: string; onCreated:
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 rounded-2xl border border-dashed border-white/15 bg-white/[0.03] p-4 sm:flex-row sm:items-end">
+    <form onSubmit={submit} className="flex flex-col gap-3 rounded-2xl border border-dashed border-rule bg-card p-4 sm:flex-row sm:items-end">
       <Field label="Upload photo or video" hint="JPEG/PNG/WebP, or MP4/WebM up to 50 MB">
-        <input type="file" accept="image/*,video/mp4,video/webm,video/quicktime" className="text-sm text-zinc-300 file:mr-3 file:rounded-full file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-white" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <input type="file" accept="image/*,video/mp4,video/webm,video/quicktime" className="text-sm text-fg file:mr-3 file:rounded-full file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-white" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       </Field>
       {isVideo && (
         <Field label="Poster (optional)" hint="Shown blurred while locked">
-          <input type="file" accept="image/*" className="text-sm text-zinc-300 file:mr-3 file:rounded-full file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-white" onChange={(e) => setPoster(e.target.files?.[0] ?? null)} />
+          <input type="file" accept="image/*" className="text-sm text-fg file:mr-3 file:rounded-full file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-white" onChange={(e) => setPoster(e.target.files?.[0] ?? null)} />
         </Field>
       )}
       <div className="flex-1">
@@ -356,7 +356,7 @@ function UploadRow({ companionId, onCreated }: { companionId: string; onCreated:
       <button className={ghost} disabled={!file || busy}>
         <Upload className="size-4" /> {busy ? 'Uploading…' : 'Upload'}
       </button>
-      {msg && <span className="text-sm text-zinc-300">{msg}</span>}
+      {msg && <span className="text-sm text-fg">{msg}</span>}
     </form>
   );
 }
@@ -367,10 +367,10 @@ function MediaCard({ item, onChange, onRemoved, onMakeVideo }: { item: AdminMedi
   const { call } = useApp();
   const [caption, setCaption] = useState(item.caption);
   const [tags, setTags] = useState(item.tags.join(', '));
-  const [price, setPrice] = useState(item.unlockPrice);
+  const [draft, setDraft] = useState<PostDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const dirty = caption !== item.caption || tags !== item.tags.join(', ') || price !== item.unlockPrice;
+  const dirty = caption !== item.caption || tags !== item.tags.join(', ');
 
   async function patch(body: Record<string, unknown>) {
     setBusy(true);
@@ -385,7 +385,7 @@ function MediaCard({ item, onChange, onRemoved, onMakeVideo }: { item: AdminMedi
   }
 
   async function remove() {
-    if (!window.confirm(item.unlockCount ? 'People have paid for this. It will be taken offline (they keep access).' : 'Delete this item for good?')) return;
+    if (!window.confirm(item.unlockCount ? 'People have opened this. It will be taken offline, and they can still see it.' : 'Delete this item for good?')) return;
     setBusy(true);
     try {
       const r = await call<{ deleted: boolean; archived: boolean }>(`/admin/media/${item.id}`, { method: 'DELETE' });
@@ -398,19 +398,36 @@ function MediaCard({ item, onChange, onRemoved, onMakeVideo }: { item: AdminMedi
     }
   }
 
+  async function post(e: FormEvent) {
+    e.preventDefault();
+    if (!draft) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const { publishAt, ...rest } = draft;
+      await call(`/admin/media/${item.id}/post`, { body: { ...rest, ...(publishAt ? { publishAt: fromLocalInput(publishAt) } : {}) } });
+      setDraft(null);
+      setMsg(publishAt ? 'Scheduled. It’s in the calendar.' : 'Posted.');
+    } catch (err) {
+      setMsg(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const tagList = () => tags.split(',').map((t) => t.trim()).filter(Boolean);
   const badge =
     item.status === 'GENERATING'
-      ? { text: 'Generating…', tone: 'bg-sky-500/90 text-white' }
+      ? { text: 'Generating…', tone: 'bg-white text-ink' }
       : item.status === 'FAILED'
-        ? { text: 'Failed', tone: 'bg-red-500/90 text-white' }
+        ? { text: 'Failed', tone: 'bg-bad text-ink' }
         : item.isLive
-          ? { text: 'Live', tone: 'bg-emerald-500/90 text-white' }
-          : { text: 'Draft', tone: 'bg-zinc-700/90 text-zinc-100' };
+          ? { text: 'Live', tone: 'bg-ok text-ink' }
+          : { text: 'Draft', tone: 'bg-ink text-fg' };
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-950/40">
-      <div className="relative aspect-[4/5] bg-zinc-800">
+    <div className="flex flex-col overflow-hidden rounded-2xl border border-rule bg-card">
+      <div className="relative aspect-[4/5] bg-card">
         {item.status === 'READY' && item.mediaUrl ? (
           item.type === 'VIDEO' ? (
             <video src={item.mediaUrl} poster={item.previewUrl ?? undefined} controls muted playsInline className="size-full object-cover" />
@@ -427,27 +444,24 @@ function MediaCard({ item, onChange, onRemoved, onMakeVideo }: { item: AdminMedi
             <span className="size-8 animate-spin rounded-full border-2 border-white border-t-transparent" />
           </div>
         )}
-        <span className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${badge.tone}`}>{badge.text}</span>
-        <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white">
+        <span className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-xs font-semibold ${badge.tone}`}>{badge.text}</span>
+        <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white">
           {item.type === 'VIDEO' ? <Clapperboard className="size-3" /> : <ImagePlus className="size-3" />}
           {item.source === 'GENERATED' ? <Sparkles className="size-3" /> : null}
         </span>
       </div>
 
       <div className="flex flex-col gap-2 p-3">
-        {item.status === 'FAILED' && <p className="text-xs text-red-300">{item.error}</p>}
+        {item.status === 'FAILED' && <p className="text-xs text-bad">{item.error}</p>}
         <input className={`${input} py-1.5`} value={caption} maxLength={300} onChange={(e) => setCaption(e.target.value)} placeholder="Caption (required to go live)" />
-        <div className="grid grid-cols-[1fr_5.5rem] gap-2">
-          <input className={`${input} py-1.5`} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="tags, comma, separated" />
-          <input className={`${input} py-1.5`} type="number" min={0} value={price} onChange={(e) => setPrice(Math.max(0, Number(e.target.value) || 0))} title="Unlock price (credits)" />
-        </div>
-        <p className="text-[11px] text-zinc-500">
-          {item.sentCount} sent · {item.unlockCount} unlocked{item.model ? ` · ${item.model}` : ''}
+        <input className={`${input} py-1.5`} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="tags, comma, separated" />
+        <p className="text-xs text-muted">
+          {item.sentCount} sent · {item.unlockCount} opened{item.model ? ` · ${item.model}` : ''}
         </p>
-        {item.prompt && <p className="line-clamp-2 text-[11px] text-zinc-500" title={item.prompt}>“{item.prompt}”</p>}
+        {item.prompt && <p className="line-clamp-2 text-xs text-muted" title={item.prompt}>“{item.prompt}”</p>}
         <div className="flex flex-wrap items-center gap-2">
           {dirty && (
-            <button className={`${primary} px-3 py-1.5 text-xs`} disabled={busy} onClick={() => patch({ caption, tags: tagList(), unlockPrice: price })}>
+            <button className={`${primary} px-3 py-1.5 text-xs`} disabled={busy} onClick={() => patch({ caption, tags: tagList() })}>
               <Save className="size-3.5" /> Save
             </button>
           )}
@@ -455,7 +469,7 @@ function MediaCard({ item, onChange, onRemoved, onMakeVideo }: { item: AdminMedi
             <button
               className={`${ghost} px-3 py-1.5 text-xs`}
               disabled={busy}
-              onClick={() => patch({ isLive: !item.isLive, ...(dirty ? { caption, tags: tagList(), unlockPrice: price } : {}) })}
+              onClick={() => patch({ isLive: !item.isLive, ...(dirty ? { caption, tags: tagList() } : {}) })}
             >
               {item.isLive ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />} {item.isLive ? 'Take offline' : 'Make live'}
             </button>
@@ -465,11 +479,24 @@ function MediaCard({ item, onChange, onRemoved, onMakeVideo }: { item: AdminMedi
               <Clapperboard className="size-3.5" /> Video
             </button>
           )}
-          <button className="ml-auto rounded-full p-1.5 text-zinc-500 hover:bg-red-500/10 hover:text-red-300" disabled={busy} onClick={remove} aria-label="Delete">
+          {item.status === 'READY' && (
+            <button className={`${ghost} px-3 py-1.5 text-xs`} aria-expanded={!!draft} onClick={() => setDraft((d) => (d ? null : emptyDraft))}>
+              <Send className="size-3.5" /> Post
+            </button>
+          )}
+          <button className="icon-btn ml-auto text-muted" disabled={busy} onClick={remove} aria-label="Delete">
             <Trash2 className="size-4" />
           </button>
         </div>
-        {msg && <p className="text-xs text-red-300">{msg}</p>}
+        {draft && (
+          <form onSubmit={post} className="flex flex-col gap-3 border-t border-rule pt-3">
+            <PostFields draft={draft} onChange={setDraft} />
+            <button className={primary} disabled={busy}>
+              {draft.publishAt ? 'Schedule' : 'Post now'}
+            </button>
+          </form>
+        )}
+        {msg && <p className="text-sm text-fg">{msg}</p>}
       </div>
     </div>
   );

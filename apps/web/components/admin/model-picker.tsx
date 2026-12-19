@@ -61,7 +61,7 @@ export function ModelPicker({
           </option>
         ))}
       </datalist>
-      <span className="text-[11px] text-zinc-500">
+      <span className="text-xs text-muted">
         {error
           ? `Couldn’t load the model list (${error}). You can still type a model id.`
           : !models

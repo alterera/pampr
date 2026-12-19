@@ -178,9 +178,15 @@ export interface InboxItem {
   lastMessage: { fromMe: boolean; content: string; mediaType: MediaKind | null; createdAt: string };
 }
 
-export interface ChatView {
-  companion: CompanionProfile;
+/** A stretch of a conversation, oldest first. */
+export interface ChatHistory {
   messages: ChatMessageView[];
+  /** There are older ones: GET /chat/:companionId/earlier?before=<id of the first message here>. */
+  hasMore: boolean;
+}
+
+export interface ChatView extends ChatHistory {
+  companion: CompanionProfile;
   allowance: MessageAllowance;
   /** Photos/videos a free user can still open. Premium opens all of them. */
   freeMediaLeft: number;

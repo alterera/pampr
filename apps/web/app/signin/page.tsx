@@ -1,11 +1,14 @@
+import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { FullPageSpinner } from '@/components/app-shell';
-import { SignInClient } from './signin-client';
+import { FullPageSpinner } from '@/components/ui';
+import { SignIn } from './signin-client';
 
-export default function SignInPage() {
+export const metadata: Metadata = { title: 'Sign in' };
+
+export default function Page() {
   return (
     <Suspense fallback={<FullPageSpinner />}>
-      <SignInClient />
+      <SignIn />
     </Suspense>
   );
 }

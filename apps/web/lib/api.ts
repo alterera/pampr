@@ -12,7 +12,7 @@ export class ApiError extends Error {
 }
 
 export interface ApiOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   form?: FormData;
 }
@@ -31,7 +31,7 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   try {
     res = await fetch(`${API_URL}${path}`, { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body, credentials: 'include' });
   } catch {
-    throw new ApiError('NETWORK', 'Can’t reach the server. Is the API running on ' + API_URL + '?', 0);
+    throw new ApiError('NETWORK', 'Can’t reach the server. Check your connection and try again.', 0);
   }
   const json = (await res.json().catch(() => null)) as { data?: T; error?: { code: string; message: string } } | null;
   if (!res.ok) {

@@ -252,4 +252,22 @@ describe('Chat: streaming replies, daily limits', () => {
     expect(res.body.data.companion.icebreakers).toHaveLength(3);
     expect(await ctx.prisma.chatSession.count({ where: { userId: id } })).toBe(0);
   });
+
+  it('pages back through a long chat without skipping or repeating messages, and only your own', async () => {
+    const { id, token } = await newUser();
+    const session = await ctx.prisma.chatSession.create({ data: { userId: id, companionId } });
+    // Pairs share a timestamp, so the order has to fall back to the id.
+    const at = (i: number) => new Date(Date.now() - (200 - Math.floor(i / 2)) * 1000);
+    await ctx.prisma.message.createMany({ data: Array.from({ length: 120 }, (_, i) => ({ sessionId: session.id, role: 'USER' as const, content: `m${i}`, createdAt: at(i) })) });
+    let page = (await http().get(`/chat/${companionId}`).set(auth(token)).expect(200)).body.data as { messages: { id: string }[]; hasMore: boolean };
+    const firstId = page.messages[0].id;
+    const ids = page.messages.map((m) => m.id);
+    while (page.hasMore) {
+      page = (await http().get(`/chat/${companionId}/earlier?before=${page.messages[0].id}`).set(auth(token)).expect(200)).body.data;
+      ids.unshift(...page.messages.map((m) => m.id));
+    }
+    expect(new Set(ids).size).toBe(120);
+    const other = await newUser();
+    await http().get(`/chat/${companionId}/earlier?before=${firstId}`).set(auth(other.token)).expect(404);
+  });
 });

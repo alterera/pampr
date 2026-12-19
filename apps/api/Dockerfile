@@ -46,6 +46,8 @@ WORKDIR /repo/apps/api
 COPY --from=prod-deps /repo/node_modules /repo/node_modules
 COPY --from=prod-deps /repo/apps/api/node_modules ./node_modules
 COPY --from=build /repo/apps/api/dist ./dist
+# Photos for dist/scripts/seed-companions.js
+COPY apps/api/seed ./seed
 COPY apps/api/package.json ./
 USER node
 EXPOSE 3001

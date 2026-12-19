@@ -1,14 +1,14 @@
 'use client';
 
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { use, useState, type FormEvent } from 'react';
 import { browser } from 'react-dom';
+import { Button, ButtonLink, Notice } from '@/components/ui';
 import { authClient } from '@/lib/auth-client';
 import { authError, linkError } from '@/lib/auth-errors';
 
 /** Opened from the password-reset email: /reset-password?token=… (or ?error=INVALID_TOKEN). */
-export function ResetPasswordClient() {
+export function ResetPassword() {
   use(browser('The reset token is in the URL.'));
   const params = useSearchParams();
   const token = params.get('token');
@@ -29,31 +29,25 @@ export function ResetPasswordClient() {
   }
 
   return (
-    <div className="flex flex-1 items-center justify-center px-4 py-12">
-      <div className="w-full max-w-sm rounded-3xl border border-white/10 bg-zinc-900/80 p-6 shadow-2xl">
-        <h1 className="mb-4 text-xl font-semibold text-white">{done ? 'Password changed' : 'Choose a new password'}</h1>
-        {!done && token && (
-          <form onSubmit={submit} className="flex flex-col gap-3">
-            <input
-              type="password"
-              required
-              minLength={8}
-              autoComplete="new-password"
-              placeholder="New password (8+ characters)"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none placeholder:text-zinc-500 focus:border-rose-500"
-            />
-            <button disabled={busy} className="rounded-full bg-gradient-to-r from-rose-500 to-fuchsia-500 py-3 font-semibold text-white disabled:opacity-50">
-              {busy ? 'Please wait…' : 'Save password'}
-            </button>
-          </form>
-        )}
-        {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
-        <Link href="/signin" className="mt-4 block text-sm text-zinc-400 hover:text-white">
-          {done ? 'Sign in with your new password' : 'Back to sign in'}
-        </Link>
-      </div>
-    </div>
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-7 px-5 py-10">
+      <p className="text-2xl font-semibold tracking-[-0.045em] text-fg">pampr</p>
+      <h1 className="display-light text-[2.5rem]">{done ? 'Password changed' : 'Choose a new password'}</h1>
+      {!done && token && (
+        <form onSubmit={submit} className="flex flex-col gap-5">
+          <label className="flex flex-col gap-2 text-fg">
+            New password
+            <input type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className="field" />
+            <span className="text-sm text-muted">At least 8 characters.</span>
+          </label>
+          <Button type="submit" busy={busy}>
+            Save password
+          </Button>
+        </form>
+      )}
+      {error && <Notice>{error}</Notice>}
+      <ButtonLink href="/signin" variant={done ? 'red' : 'plain'} className="self-start">
+        {done ? 'Sign in' : 'Back to sign in'}
+      </ButtonLink>
+    </main>
   );
 }

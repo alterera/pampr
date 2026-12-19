@@ -1,0 +1,275 @@
+/*
+ * The Pampr look, shared by apps/web and apps/landing. Import it right after Tailwind:
+ *   @import "tailwindcss";
+ *   @import "@pampr/ui/theme.css";
+ * Three layers: raw colours in @theme, meanings per tone (.tone-dark / .tone-light), then buttons, glass and bubbles.
+ * The app sets --font-archivo with next/font.
+ */
+@theme {
+  --color-ink: #0c090a;
+  --color-ink-2: #181314;
+  --color-bone: #f4f1f0;
+  --color-red: #e00a30;
+  --color-you: #006ee0; /* your own messages */
+  --ease-cut: cubic-bezier(0.16, 1, 0.3, 1);
+  /* A small overshoot, like a touch on iOS. */
+  --ease-spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+/* Text and rule colours follow the section's tone (.tone-*), so components never pick them by hand. */
+@theme inline {
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --color-surface: var(--surface);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-card: var(--card);
+}
+
+@layer base {
+  :root,
+  .tone-dark {
+    --surface: var(--color-ink);
+    --fg: #ffffff;
+    --muted: #c5bbbd;
+    --rule: rgb(255 255 255 / 0.14);
+    --card: rgb(255 255 255 / 0.065);
+    --glass: linear-gradient(rgb(255 255 255 / 0.17), rgb(255 255 255 / 0.08));
+    --glass-solid: #2b2225;
+    --glass-light:
+      0 10px 28px -10px rgb(0 0 0 / 0.5), inset 0 1px 2px rgb(255 255 255 / 0.22), inset 0 -6px 12px -8px rgb(255 255 255 / 0.2);
+    --her: #2b272a;
+    --her-text: #ffffff;
+  }
+  .tone-light {
+    --surface: var(--color-bone);
+    --fg: var(--color-ink);
+    --muted: #574c4e;
+    --rule: rgb(12 9 10 / 0.12);
+    --card: #ffffff;
+    --glass: linear-gradient(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.55));
+    --glass-solid: #ffffff;
+    --glass-light: 0 8px 24px -10px rgb(60 20 30 / 0.28), 0 0 0 1px rgb(12 9 10 / 0.06), inset 0 1px 2px #ffffff;
+    --her: #e3e0e1;
+    --her-text: var(--color-ink);
+  }
+  .tone-dark,
+  .tone-light {
+    background-color: var(--surface);
+    color: var(--muted);
+  }
+  html {
+    @apply font-sans;
+    background: var(--color-ink);
+  }
+  body {
+    overflow-x: clip;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    background: var(--color-red);
+    color: white;
+  }
+  :focus-visible {
+    outline: 3px solid var(--fg);
+    outline-offset: 3px;
+  }
+}
+
+/* The display voice: Archivo, light. Set the size next to it. */
+@utility display-light {
+  font-weight: 340;
+  letter-spacing: -0.03em;
+  word-spacing: 0.06em;
+  line-height: 1.12;
+  color: var(--fg);
+}
+
+@utility title-lg {
+  @apply display-light;
+  font-size: clamp(2.25rem, 1.5rem + 3vw, 4.5rem);
+}
+
+@utility title-sm {
+  font-size: clamp(1.3rem, 1.2rem + 0.4vw, 1.55rem);
+  font-weight: 480;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  color: var(--fg);
+}
+
+/* Text link inside copy. */
+@utility inline-link {
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--color-red);
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* The one size for every button and pill on the site. */
+@utility btn {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  padding-inline: 1.125rem;
+  font-size: 0.9375rem;
+  font-weight: 520;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    scale 450ms var(--ease-spring),
+    filter 250ms,
+    background-color 250ms;
+  &:active {
+    scale: 0.95;
+  }
+  @variant hover {
+    filter: brightness(1.12);
+  }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/*
+ * Glass, after iOS 27: more tint and frost than iOS 26, so text stays readable on anything. Blur and colour come from
+ * the page behind; the light catches two opposite corners of the edge. For controls and labels, not for page surfaces.
+ * Never nest one inside another: the inner one can't see the page. Give a bar a .glass child behind its content instead.
+ */
+@layer components {
+  .glass,
+  .glass-thick,
+  .glass-red {
+    position: relative;
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(14px) saturate(1.8);
+    backdrop-filter: blur(14px) saturate(1.8);
+    box-shadow: var(--glass-light);
+  }
+  .glass-thick {
+    background: linear-gradient(rgb(38 29 32 / 0.74), rgb(22 16 18 / 0.8));
+    -webkit-backdrop-filter: blur(28px) saturate(1.9);
+    backdrop-filter: blur(28px) saturate(1.9);
+  }
+  .glass-red {
+    background: linear-gradient(rgb(230 20 58 / 0.95), rgb(200 6 40 / 0.95));
+    box-shadow:
+      0 10px 28px -10px rgb(224 10 48 / 0.6),
+      inset 0 1px 2px rgb(255 255 255 / 0.45),
+      inset 0 -6px 12px -8px rgb(255 255 255 / 0.4);
+  }
+  .glass::before,
+  .glass-thick::before,
+  .glass-red::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(135deg, rgb(255 255 255 / 0.65), rgb(255 255 255 / 0.1) 32%, rgb(255 255 255 / 0.06) 66%, rgb(255 255 255 / 0.42));
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .glass,
+    .glass-thick {
+      background: var(--glass-solid, #2b2225);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  /* Message bubbles, as in iMessage: grey from her, blue from you, with the little tail. */
+  .bubble {
+    position: relative;
+    isolation: isolate;
+    width: fit-content;
+    border-radius: 1.2rem;
+    padding: 0.5rem 0.85rem;
+    font-family: -apple-system, BlinkMacSystemFont, var(--font-archivo), system-ui, sans-serif;
+    font-size: 1rem;
+    line-height: 1.32;
+    text-align: left;
+    background: var(--her);
+    color: var(--her-text);
+  }
+  .bubble-you {
+    background: var(--color-you);
+    color: #ffffff;
+  }
+  .bubble::after {
+    content: "";
+    position: absolute;
+    z-index: -1; /* behind the words, in front of the bubble */
+    bottom: 0;
+    left: -6px;
+    width: 26px;
+    height: 18px;
+    background: inherit;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='18'%3E%3Cpath d='M6 0V6C6 11.5 4 15.4 0 17.4C4.5 18.3 8.5 17.4 11 15.6C14 17.3 19 18 26 18V0Z'/%3E%3C/svg%3E") no-repeat;
+  }
+  /* Only the last message of a run has a tail. */
+  .bubble-mid::after {
+    display: none;
+  }
+  .bubble-you::after {
+    left: auto;
+    right: -6px;
+    transform: scaleX(-1);
+  }
+}
+
+/* Motion both sites use. */
+@media (prefers-reduced-motion: no-preference) {
+  .pop {
+    animation: pop 0.5s var(--ease-spring) both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 1ms !important;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.7;
+    translate: 0 10px;
+  }
+}
+@keyframes dot {
+  0%,
+  60%,
+  100% {
+    translate: 0 0;
+    opacity: 0.35;
+  }
+  30% {
+    translate: 0 -4px;
+    opacity: 1;
+  }
+}

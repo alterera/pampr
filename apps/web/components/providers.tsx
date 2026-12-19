@@ -1,31 +1,42 @@
 'use client';
 
+import type { Me, MessageAllowance, PostView } from '@pampr/contracts';
+import { useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, streamSse, type ApiOptions, type SseEvent } from '@/lib/api';
 import { authClient } from '@/lib/auth-client';
-import type { MediaAllowance, Me } from '@pampr/contracts';
-import { AgeGateModal } from './age-gate-modal';
-import { PurchaseModal } from './purchase-modal';
+import { PremiumSheet } from './premium/premium-sheet';
+import { ReportDialog, type ReportTarget } from './report-dialog';
+
+/** The session as the API's httpOnly cookie says it is. */
+type Status = 'loading' | 'in' | 'out' | 'offline';
+
+/** A post the user tapped "Reply" on, waiting for the chat to open. */
+export interface ReplyDraft {
+  companionId: string;
+  post: Pick<PostView, 'id' | 'caption' | 'previewUrl'> & { kind: 'POST' | 'STORY' };
+}
 
 interface AppCtx {
-  /** Signed in. The API's httpOnly cookie is the real session; this only mirrors it. */
-  session: boolean;
+  status: Status;
   me: Me | null;
-  loading: boolean;
   refreshMe: () => Promise<Me | null>;
-  setBalance: (balance: number) => void;
-  /** Premium chat-media allowance after an unlock (null = not Premium). */
-  setMediaAllowance: (allowance: MediaAllowance | null) => void;
+  /** Update part of `me` from an answer the server just gave. */
+  patchMe: (part: Partial<Me>) => void;
+  setAllowance: (messages: MessageAllowance) => void;
   signOut: () => Promise<void>;
-  /** Authenticated API call (the browser sends the session cookie). */
   call: <T>(path: string, opts?: ApiOptions) => Promise<T>;
-  /** Authenticated POST that streams Server-Sent Events (chat replies). */
+  /** POST that streams Server-Sent Events (chat replies). */
   stream: (path: string, body: unknown, onEvent: (e: SseEvent) => void, signal?: AbortSignal) => Promise<void>;
-  /** Runs fn after the user has confirmed 18+ (asks first if needed). */
-  requireAge: (fn: () => void | Promise<void>) => void;
-  openPurchase: (reason?: string) => void;
-  /** Standard handling for API errors: opens the purchase / age modal when relevant. */
-  handleError: (e: unknown, retry?: () => void | Promise<void>) => string | null;
+  toast: (message: string) => void;
+  /** Offers Premium, with the reason on top. */
+  openPremium: (reason?: string) => void;
+  report: (target: ReportTarget) => void;
+  toggleFollow: (companionId: string) => Promise<void>;
+  reply: ReplyDraft | null;
+  setReply: (draft: ReplyDraft | null) => void;
+  /** Deals with an API error: opens Premium or the 18+ step when that's the answer, otherwise shows the message. */
+  handleError: (e: unknown) => void;
 }
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -36,110 +47,104 @@ export function useApp() {
   return v;
 }
 
+export const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+
 export function Providers({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState(false);
+  const router = useRouter();
+  const [status, setStatus] = useState<Status>('loading');
   const [me, setMe] = useState<Me | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [purchase, setPurchase] = useState<{ open: boolean; reason?: string }>({ open: false });
-  const [ageOpen, setAgeOpen] = useState(false);
-  const pendingAfterAge = useRef<null | (() => void | Promise<void>)>(null);
+  const [message, setMessage] = useState<{ text: string; n: number } | null>(null);
+  const [premium, setPremium] = useState<{ reason?: string } | null>(null);
+  const [reporting, setReporting] = useState<ReportTarget | null>(null);
+  const [reply, setReply] = useState<ReplyDraft | null>(null);
+  const meRef = useRef<Me | null>(null);
+  useEffect(() => {
+    meRef.current = me;
+  }, [me]);
 
-  const call = useCallback(<T,>(path: string, opts: ApiOptions = {}) => api<T>(path, opts), []);
-
-  const stream = useCallback((path: string, body: unknown, onEvent: (e: SseEvent) => void, signal?: AbortSignal) => streamSse(path, body, onEvent, signal), []);
+  const toast = useCallback((text: string) => setMessage((m) => ({ text, n: (m?.n ?? 0) + 1 })), []);
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(null), 3500);
+    return () => clearTimeout(t);
+  }, [message]);
 
   const refreshMe = useCallback(async () => {
     try {
-      const m = await call<Me>('/me');
+      const m = await api<Me>('/me');
       setMe(m);
-      setSession(true);
+      setStatus('in');
       return m;
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         setMe(null);
-        setSession(false);
+        setStatus('out');
+      } else {
+        setStatus((s) => (s === 'in' ? s : 'offline'));
       }
       return null;
     }
-  }, [call]);
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    void Promise.resolve()
-      .then(refreshMe)
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+    void Promise.resolve().then(refreshMe);
   }, [refreshMe]);
+
+  const patchMe = useCallback((part: Partial<Me>) => setMe((m) => (m ? { ...m, ...part } : m)), []);
+  const setAllowance = useCallback((messages: MessageAllowance) => patchMe({ messages }), [patchMe]);
+  const openPremium = useCallback((reason?: string) => setPremium({ reason }), []);
 
   const signOut = useCallback(async () => {
     const { error } = await authClient.signOut();
-    if (error) return; // still signed in on the server, so keep showing it
+    if (error) return toast('Couldn’t sign you out. Please try again.'); // still signed in on the server, so keep showing it
     setMe(null);
-    setSession(false);
-  }, []);
-
-  const setBalance = useCallback((balance: number) => setMe((m) => (m ? { ...m, creditBalance: balance } : m)), []);
-  const setMediaAllowance = useCallback((mediaAllowance: MediaAllowance | null) => setMe((m) => (m ? { ...m, mediaAllowance } : m)), []);
-  const openPurchase = useCallback((reason?: string) => setPurchase({ open: true, reason }), []);
-
-  const requireAge = useCallback(
-    (fn: () => void | Promise<void>) => {
-      if (me?.ageConfirmed) {
-        void fn();
-        return;
-      }
-      pendingAfterAge.current = fn;
-      setAgeOpen(true);
-    },
-    [me?.ageConfirmed],
-  );
+    setReply(null);
+    setStatus('out');
+  }, [toast]);
 
   const handleError = useCallback(
-    (e: unknown, retry?: () => void | Promise<void>) => {
-      if (e instanceof ApiError) {
-        if (e.code === 'INSUFFICIENT_CREDITS') {
-          openPurchase(e.message);
-          return null;
-        }
-        if (e.code === 'AGE_CONFIRMATION_REQUIRED') {
-          pendingAfterAge.current = retry ?? null;
-          setAgeOpen(true);
-          return null;
-        }
-        return e.message;
-      }
-      return 'Something went wrong. Please try again.';
+    (e: unknown) => {
+      if (e instanceof ApiError && e.code === 'PREMIUM_REQUIRED') return openPremium(e.message);
+      if (e instanceof ApiError && e.code === 'AGE_CONFIRMATION_REQUIRED') return router.push('/welcome');
+      if (e instanceof ApiError && e.status === 401) return void refreshMe();
+      toast(errorText(e));
     },
-    [openPurchase],
+    [openPremium, router, refreshMe, toast],
+  );
+
+  const toggleFollow = useCallback(
+    async (id: string) => {
+      const on = !meRef.current?.following.includes(id);
+      const set = (follow: boolean) => setMe((m) => (m ? { ...m, following: follow ? [...m.following.filter((x) => x !== id), id] : m.following.filter((x) => x !== id) } : m));
+      set(on);
+      try {
+        await api(`/companions/${id}/follow`, { method: on ? 'PUT' : 'DELETE' });
+      } catch (e) {
+        set(!on);
+        handleError(e);
+      }
+    },
+    [handleError],
   );
 
   const value = useMemo<AppCtx>(
-    () => ({ session, me, loading, refreshMe, setBalance, setMediaAllowance, signOut, call, stream, requireAge, openPurchase, handleError }),
-    [session, me, loading, refreshMe, setBalance, setMediaAllowance, signOut, call, stream, requireAge, openPurchase, handleError],
+    () => ({ status, me, refreshMe, patchMe, setAllowance, signOut, call: api, stream: streamSse, toast, openPremium, report: setReporting, toggleFollow, reply, setReply, handleError }),
+    [status, me, refreshMe, patchMe, setAllowance, signOut, toast, openPremium, toggleFollow, reply, handleError],
   );
 
   return (
     <Ctx.Provider value={value}>
       {children}
-      <PurchaseModal open={purchase.open} reason={purchase.reason} onClose={() => setPurchase({ open: false })} />
-      <AgeGateModal
-        open={ageOpen}
-        onCancel={() => {
-          pendingAfterAge.current = null;
-          setAgeOpen(false);
-        }}
-        onConfirmed={async () => {
-          setAgeOpen(false);
-          await refreshMe();
-          const next = pendingAfterAge.current;
-          pendingAfterAge.current = null;
-          if (next) await next();
-        }}
-      />
+      {premium && <PremiumSheet reason={premium.reason} onClose={() => setPremium(null)} />}
+      {reporting && <ReportDialog target={reporting} onClose={() => setReporting(null)} />}
+      {/* Always there, so screen readers notice when the text changes. */}
+      <div role="status" className="pointer-events-none fixed inset-x-4 bottom-28 z-[70] flex justify-center md:bottom-8">
+        {message && (
+          <p key={message.n} className="pop rounded-full bg-white px-5 py-3 text-[0.9375rem] font-medium text-ink shadow-xl">
+            {message.text}
+          </p>
+        )}
+      </div>
     </Ctx.Provider>
   );
 }

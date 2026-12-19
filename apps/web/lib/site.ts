@@ -4,7 +4,7 @@
  *   testing: SITE=https://givoraworld.com      (this app runs on app.givoraworld.com)
  *   launch:  SITE=https://pampr.io             (this app runs on app.pampr.io)
  * The landing page and legal pages (About/Terms/Privacy/Contact) live in the separate
- * apps/landing project; this dashboard links to them with siteHref().
+ * apps/landing project; this app links to them with siteHref().
  */
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3002').replace(/\/+$/, '');
 

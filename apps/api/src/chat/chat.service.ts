@@ -78,25 +78,39 @@ export class ChatService {
   async getChat(userId: string, companionId: string) {
     const companion = await this.findCompanion(companionId);
     const session = await this.prisma.chatSession.findUnique({ where: { userId_companionId: { userId, companionId } } });
-    const rows = session
-      ? await this.prisma.message.findMany({
-          where: { sessionId: session.id, role: { in: ['USER', 'COMPANION'] } },
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-          take: HISTORY_PAGE,
-          include: { media: true, replyTo: true },
-        })
-      : [];
+    const [history, allowance, freeMediaLeft] = await Promise.all([
+      session ? this.page(userId, session.id) : { messages: [], hasMore: false },
+      this.entitlements.messageAllowance(userId),
+      this.entitlements.freeMediaLeft(userId),
+    ]);
+    return { companion: toCompanionProfile(companion), ...history, allowance, freeMediaLeft };
+  }
+
+  async getEarlier(userId: string, companionId: string, beforeId: string) {
+    const before = await this.prisma.message.findFirst({ where: { id: beforeId, session: { userId, companionId } } });
+    if (!before) throw new NotFoundException({ code: 'NOT_FOUND', message: 'That message isn’t here any more.' });
+    return this.page(userId, before.sessionId, before);
+  }
+
+  /** Up to 50 messages, oldest first: the latest ones, or those before `before`. */
+  private async page(userId: string, sessionId: string, before?: { id: string; createdAt: Date }) {
+    const rows = await this.prisma.message.findMany({
+      where: {
+        sessionId,
+        role: { in: ['USER', 'COMPANION'] },
+        ...(before && { OR: [{ createdAt: { lt: before.createdAt } }, { createdAt: before.createdAt, id: { lt: before.id } }] }),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: HISTORY_PAGE + 1,
+      include: { media: true, replyTo: true },
+    });
+    const hasMore = rows.length > HISTORY_PAGE;
+    const shown = rows.slice(0, HISTORY_PAGE).reverse();
     const views = await this.chatMedia.views(
       userId,
-      rows.flatMap((r) => (r.media ? [r.media] : [])),
+      shown.flatMap((r) => (r.media ? [r.media] : [])),
     );
-    const [allowance, freeMediaLeft] = await Promise.all([this.entitlements.messageAllowance(userId), this.entitlements.freeMediaLeft(userId)]);
-    return {
-      companion: toCompanionProfile(companion),
-      messages: rows.reverse().map((r) => toMessageView(r, r.mediaId ? (views.get(r.mediaId) ?? null) : null)),
-      allowance,
-      freeMediaLeft,
-    };
+    return { messages: shown.map((r) => toMessageView(r, r.mediaId ? (views.get(r.mediaId) ?? null) : null)), hasMore };
   }
 
   /**

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { CurrentUser, RequireAgeConfirmed, type AuthUser } from '../auth/decorators.js';
 import { SkipEnvelope } from '../common/response.js';
@@ -46,6 +46,12 @@ export class ChatController {
   @Get(':companionId')
   history(@Param('companionId', uuid) companionId: string, @CurrentUser() user: AuthUser) {
     return this.chat.getChat(user.id, companionId);
+  }
+
+  /** The 50 messages before the one given. */
+  @Get(':companionId/earlier')
+  earlier(@Param('companionId', uuid) companionId: string, @Query('before', uuid) before: string, @CurrentUser() user: AuthUser) {
+    return this.chat.getEarlier(user.id, companionId, before);
   }
 
   /**

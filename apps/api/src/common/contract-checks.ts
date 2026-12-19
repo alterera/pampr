@@ -13,6 +13,7 @@ import type {
   ChatMediaUnlockResult,
   ChatMediaView,
   ChatMessageView,
+  ChatHistory,
   ChatView,
   CompanionCard,
   CompanionProfile,
@@ -61,6 +62,7 @@ export type ContractChecks = [
   Sends<CouponRedemption[], Out<CouponsService['redemptions']>>,
   // Chat + media
   Sends<ChatView, Out<ChatService['getChat']>>,
+  Sends<ChatHistory, Out<ChatService['getEarlier']>>,
   Sends<ChatMessageView, Out<typeof toMessageView>>,
   Sends<ChatMediaView, Out<typeof toChatMediaView>>,
   Sends<ChatMediaUnlockResult, Out<ChatMediaService['unlock']>>,

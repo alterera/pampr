@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@pampr/tsconfig": "workspace:*",
+    "@pampr/ui": "workspace:*",
     "@tailwindcss/turbopack": "catalog:",
     "@types/node": "^20",
     "@types/react": "catalog:",
