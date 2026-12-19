@@ -4,7 +4,8 @@ import type { z } from 'zod';
 import { AiSettingsService } from '../ai/ai-settings.service.js';
 import { AiService } from '../ai/ai.service.js';
 import { AppError } from '../common/errors.js';
-import type { Post } from '../generated/prisma/client.js';
+import { characterPrompt } from '../chat/persona.js';
+import type { Companion, Post } from '../generated/prisma/client.js';
 import { processBlurredPreview, processOriginal } from '../media/image-processor.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -109,13 +110,13 @@ export class PostsService {
   }
 
   /** One short caption per picture. If the LLM can't, they stay empty and the admin writes them. */
-  private async captions(c: { name: string; systemPrompt: string; llmModel: string | null }, pictures: string[]): Promise<string[]> {
+  private async captions(c: Companion, pictures: string[]): Promise<string[]> {
     if (!pictures.length || !this.ai.configured) return [];
     const list = pictures.map((p, i) => `${i + 1}. ${p}`).join('\n');
     const text = await this.ai
       .complete(
         [
-          { role: 'system', content: `You are ${c.name}. ${c.systemPrompt}` },
+          { role: 'system', content: `You are ${c.name}.\n\n${characterPrompt(c)}` },
           {
             role: 'user',
             content: `Write the caption you would post under each of these photos of you on your social feed. Under 12 words each, natural and playful, no hashtags, not explicit. Answer with one caption per line, in order, nothing else.\n\n${list}`,

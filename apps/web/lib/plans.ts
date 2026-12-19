@@ -18,6 +18,6 @@ export function comparison(l: LimitSettings): { label: string; free: string | fa
     { label: 'Posts', free: 'Free ones', premium: 'Every post' },
     { label: 'Stories', free: 'Free ones', premium: 'Close Friends too' },
     { label: 'Photos and videos in chat', free: l.freeMediaTrial ? `${l.freeMediaTrial} to try` : false, premium: 'All of them' },
-    { label: 'Remembers your earlier chats', free: false, premium: 'Yes' },
+    { label: 'Remembers you', free: 'The basics', premium: 'Everything you share' },
   ];
 }

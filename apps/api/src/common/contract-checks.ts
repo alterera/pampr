@@ -3,6 +3,7 @@
  * If a response shape drifts from the shared type, `pnpm build` / `pnpm typecheck` fails here.
  */
 import type {
+  AdminCompanion,
   AdminCoupon,
   AdminMedia,
   AdminPost,
@@ -29,6 +30,7 @@ import type {
   StoryGroup,
   SubscriptionPlan,
 } from '@pampr/contracts';
+import type { AdminService } from '../admin/admin.service.js';
 import type { toAdminPostView } from '../admin/posts.service.js';
 import type { CatalogModel as ApiCatalogModel } from '../ai/nanogpt-catalog.service.js';
 import type { ChatMediaService } from '../chat/chat-media.service.js';
@@ -69,6 +71,7 @@ export type ContractChecks = [
   Sends<AdminMedia, Out<typeof toAdminMediaView>>,
   Sends<CatalogModel, Json<ApiCatalogModel>>,
   // Content + account
+  Sends<Pick<AdminCompanion, 'persona' | 'systemPrompt' | 'llmModel' | 'categoryIds' | '_count'>, Out<AdminService['getCompanion']>>,
   Sends<Category, Out<typeof toCategoryView>>,
   Sends<CompanionCard, Out<typeof toCompanionCard>>,
   Sends<CompanionProfile, Out<typeof toCompanionProfile>>,

@@ -13,6 +13,7 @@ import { PostsService } from '../admin/posts.service.js';
 import { AppModule } from '../app.module.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CAST, type CastMember } from './cast.js';
+import { PERSONAS } from './personas.js';
 
 const HOUR_MS = 3_600_000;
 
@@ -61,6 +62,7 @@ async function main() {
       bio,
       welcomeMessage,
       icebreakers,
+      persona: PERSONAS[c.slug],
       systemPrompt: systemPrompt(c),
       temperature: 0.9,
       topP: 0.95,

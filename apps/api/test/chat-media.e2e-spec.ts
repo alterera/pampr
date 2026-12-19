@@ -33,6 +33,24 @@ const companionBody = {
   icebreakers: ['a', 'b', 'c'],
 };
 
+const persona = {
+  core: 'CORE OF TARA',
+  hidden: '',
+  wants: '',
+  life: '',
+  loves: '',
+  hates: '',
+  speech: 'short',
+  comfort: '',
+  intimacy: '',
+  never: '',
+  address: 'tum',
+  replyWords: 14,
+  teasePhotos: true,
+  dayMoods: [],
+  examples: [{ user: 'hi', reply: 'Bas hi?' }],
+};
+
 function parseSse(text: string) {
   return text
     .split('\n\n')
@@ -126,14 +144,15 @@ describe('Chat media + model selection', () => {
     expect(ai.calls.at(-1)!.model).toBeUndefined();
   }, 90_000);
 
-  it('companion sends a live library item: tag never reaches the user, done carries a locked media view', async () => {
+  it('asked for a photo: the live item goes out whatever the model writes, as a locked view', async () => {
     const { token } = await newUser();
     const item = await addMedia('mirror selfie in a red saree');
     await addMedia('draft, not reviewed', { isLive: false });
 
-    const events = await send(token);
+    ai.reply = ['Ye lo ', 'sirf tumhare liye 😘'];
+    const events = await send(token, 'give me an image');
     const sys = ai.calls.at(-1)!.messages[0].content;
-    expect(sys).toContain('m1: mirror selfie in a red saree (photo)');
+    expect(sys).toContain('This photo of you goes out with your reply: "mirror selfie in a red saree"');
     expect(sys).not.toContain('draft, not reviewed');
 
     const tokens = events.filter((e) => e.event === 'token').map((e) => e.data.t).join('');
@@ -153,6 +172,64 @@ describe('Chat media + model selection', () => {
     const again = await send(token);
     expect(ai.calls.at(-1)!.messages.map((m) => m.content).join('\n')).toContain('[sent a photo: mirror selfie in a red saree]');
     expect(again.at(-1)!.data.message.media).toBeNull(); // nothing unsent left → tag ignored
+    expect(ai.calls.at(-1)!.messages[0].content).toContain('you have none to send right now');
+  });
+
+  it('unasked: after a few replies the model may pick from the offered items with a tag the user never sees', async () => {
+    const { token } = await newUser();
+    const item = await addMedia('chai on the balcony');
+    ai.reply = ['hmm'];
+    for (let i = 0; i < 4; i++) await send(token, 'kaise ho');
+    ai.reply = ['[[SEND:', 'm1]]', ' Dekho kya bana rahi hoon'];
+    const events = await send(token, 'kya kar rahi ho');
+    expect(ai.calls.at(-1)!.messages[0].content).toContain('m1: chai on the balcony (photo)');
+    expect(events.filter((e) => e.event === 'token').map((e) => e.data.t).join('')).toBe('Dekho kya bana rahi hoon');
+    expect(events.at(-1)!.data.message).toMatchObject({ content: 'Dekho kya bana rahi hoon', media: { id: item.id } });
+  }, 30_000);
+
+  it('structured personality: teases once, then sends; old "I can’t send photos" replies are kept from the model', async () => {
+    const made = await http()
+      .post('/admin/companions')
+      .set(auth(adminToken))
+      .send({ ...companionBody, name: 'Tease Tara', systemPrompt: undefined, persona })
+      .expect(201);
+    const plain = companionId;
+    companionId = made.body.data.id;
+    try {
+      const { token } = await newUser();
+      const item = await addMedia('red dress');
+      ai.reply = ['Sorry, I can’t send photos here.'];
+      const tease = await send(token, 'apni pic bhejo');
+      expect(tease.at(-1)!.data.message.media).toBeNull();
+      const sys = ai.calls.at(-1)!.messages[0].content;
+      expect(sys).toContain('Tease them once');
+      expect(sys).toContain('CORE OF TARA');
+      ai.reply = ['Lo.'];
+      const sent = await send(token, 'please');
+      expect(sent.at(-1)!.data.message.media.id).toBe(item.id);
+      expect(JSON.stringify(ai.calls.at(-1)!.messages)).not.toContain('can’t send photos here');
+    } finally {
+      companionId = plain;
+    }
+  });
+
+  it('admin: test chat uses an unsaved personality and saves nothing; a small edit leaves other fields alone', async () => {
+    ai.reply = ['Bas ', 'hi?'];
+    const before = await ctx.prisma.message.count();
+    const url = `/admin/companions/${companionId}/test-chat`;
+    const res = await http().post(url).set(auth(adminToken)).send({ content: 'hi', persona, model: 'some/model', closeness: 'CLOSE' }).expect(200);
+    expect(res.body.data).toMatchObject({ reply: 'Bas hi?', words: 2, mood: 'CASUAL', photo: 'NONE', media: null, model: 'some/model' });
+    expect(ai.calls.at(-1)!.messages[0].content).toContain('CORE OF TARA');
+    expect(await ctx.prisma.message.count()).toBe(before);
+    await http().post(url).set(auth((await newUser()).token)).send({ content: 'hi' }).expect(403);
+
+    const patch = (body: object) => http().patch(`/admin/companions/${companionId}`).set(auth(adminToken)).send(body);
+    await patch({ temperature: 0.5, tags: ['Calm'] }).expect(200);
+    const after = await patch({ persona }).expect(200);
+    expect(after.body.data).toMatchObject({ temperature: 0.5, tags: ['Calm'], persona: { core: persona.core } });
+    await patch({ persona: null, systemPrompt: '' }).expect(422);
+    expect((await patch({ persona: null, temperature: 0.9, tags: [] }).expect(200)).body.data.persona).toBeNull();
+    expect((await http().get('/admin/overview').set(auth(adminToken)).expect(200)).body.data.users.total).toBeGreaterThan(0);
   });
 
   it('no catalog unless the user asks or enough replies have passed', async () => {
@@ -160,7 +237,7 @@ describe('Chat media + model selection', () => {
     await addMedia('beach photo');
     ai.reply = ['hello ', '[[SEND:m1]]'];
     const events = await send(token, 'kaise ho?');
-    expect(ai.calls.at(-1)!.messages[0].content).not.toContain('Photos and videos you can send');
+    expect(ai.calls.at(-1)!.messages[0].content).not.toContain('--- Photos');
     expect(events.at(-1)!.data.message.media).toBeNull();
     expect(events.at(-1)!.data.message.content).toBe('hello');
   });

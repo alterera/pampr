@@ -167,6 +167,7 @@ model Companion {
   languages         String[]
   tags              String[]
   bio               String
+  persona           Json? // structured character (chat/persona.ts); null = use systemPrompt
   systemPrompt      String
   profilePhotoUrl   String
   coverPhotoUrl     String
@@ -322,6 +323,8 @@ model ChatSession {
   companionId    String    @db.Uuid
   summary        String    @default("") // rolling memory summary
   summarizedUpTo DateTime?
+  basics         String    @default("") // name, city, job...: the little a free chat remembers
+  basicsUpTo     DateTime?
   unread         Int       @default(0) // messages the companion sent first that the user hasn't opened
   createdAt      DateTime  @default(now())
 

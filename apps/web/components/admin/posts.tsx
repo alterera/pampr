@@ -1,10 +1,11 @@
 'use client';
 
 import type { AdminCompanion, AdminPost, PostKind, Visibility } from '@pampr/contracts';
-import { CalendarPlus, ChevronLeft, ChevronRight, Save, Trash2, Upload } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight, Plus, Save, Trash2, Upload } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '@/components/providers';
-import { Card, errMsg, Field, fromLocalInput, ghost, input, primary, toLocalInput } from './ui';
+import { Empty } from '@/components/ui';
+import { Badge, Card, ConfirmButton, errMsg, Field, fromLocalInput, ghost, input, primary, toLocalInput } from './ui';
 
 const DAY_MS = 86_400_000;
 
@@ -62,6 +63,7 @@ export function PostManager({ companion, onChanged }: { companion: AdminCompanio
   const [file, setFile] = useState<File | null>(null);
   const [description, setDescription] = useState('');
   const [draft, setDraft] = useState(emptyDraft);
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -96,6 +98,7 @@ export function PostManager({ companion, onChanged }: { companion: AdminCompanio
       setDescription('');
       setDraft(emptyDraft);
       formEl.reset();
+      setAdding(false);
       await load();
       await onChanged();
     } catch (err) {
@@ -109,9 +112,17 @@ export function PostManager({ companion, onChanged }: { companion: AdminCompanio
   const free = list.length ? Math.round((list.filter((p) => p.visibility === 'FREE').length / list.length) * 100) : 0;
 
   return (
-    <Card title={`${companion.name}: posts and stories`} action={posts && <span className="text-sm">{`${list.length} posts, ${free}% free (aim for about 60%)`}</span>}>
-      <form onSubmit={submit} className="mb-6 grid gap-4 sm:grid-cols-2">
-        <Field label="Photo" hint="JPEG, PNG or WebP, up to 15 MB. For a video, add it in Media and post it from there.">
+    <Card
+      title="Posts and stories"
+      hint={posts ? `${list.length} posts, ${free}% of them free. About 60% free works well.` : undefined}
+      action={
+        <button type="button" className={adding ? ghost : primary} aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
+          {!adding && <Plus className="size-4" aria-hidden />} {adding ? 'Cancel' : 'New post'}
+        </button>
+      }
+    >
+      <form onSubmit={submit} hidden={!adding} className="mb-6 grid gap-4 rounded-3xl border border-rule p-4 sm:grid-cols-2 [&[hidden]]:hidden">
+        <Field label="Photo" hint="JPEG, PNG or WebP, up to 15 MB. For a video, add it in Chat media and post it from there.">
           <input className={input} type="file" accept="image/*" required onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </Field>
         <Field label="What it shows" hint={`Read aloud to blind users, and tells ${companion.name} what people are replying to.`}>
@@ -139,8 +150,9 @@ export function PostManager({ companion, onChanged }: { companion: AdminCompanio
 
 function PostList({ posts, names, onChange, onRemoved }: { posts: AdminPost[] | null; names?: Map<string, string>; onChange: (p: AdminPost) => void; onRemoved: (id: string) => void }) {
   if (!posts) return <div className="wait h-40" />;
+  if (!posts.length) return <Empty title="No posts yet">The first one shows up here.</Empty>;
   return (
-    <ul className="grid gap-4 lg:grid-cols-2">
+    <ul className="grid grid-cols-1 gap-4 2xl:grid-cols-2">
       {posts.map((p) => (
         <PostRow key={p.id} post={p} name={names?.get(p.companionId)} onChange={onChange} onRemoved={onRemoved} />
       ))}
@@ -172,7 +184,6 @@ function PostRow({ post, name, onChange, onRemoved }: { post: AdminPost; name?: 
   }
 
   async function remove() {
-    if (!window.confirm('Delete this post for good?')) return;
     setBusy(true);
     try {
       await call(`/admin/posts/${post.id}`, { method: 'DELETE' });
@@ -192,7 +203,7 @@ function PostRow({ post, name, onChange, onRemoved }: { post: AdminPost; name?: 
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <p className="text-sm">
           <span className="font-medium text-fg">{[name, post.kind === 'STORY' ? 'Story' : 'Post'].filter(Boolean).join(', ')}</span>{' '}
-          <span className={post.isApproved ? 'text-ok' : 'text-warn'}>{state}</span>
+          <Badge tone={!post.isApproved ? 'warn' : state === 'Scheduled' ? 'plain' : 'ok'}>{state}</Badge>
           {post.likeCount > 0 && ` ${post.likeCount} likes`}
         </p>
         <textarea className={input} rows={2} maxLength={2200} aria-label="Caption" value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="No caption" />
@@ -207,9 +218,11 @@ function PostRow({ post, name, onChange, onRemoved }: { post: AdminPost; name?: 
               <Save className="size-4" /> Save
             </button>
           )}
-          <button className="icon-btn ml-auto text-muted" disabled={busy} onClick={() => void remove()} aria-label="Delete post">
-            <Trash2 className="size-5" />
-          </button>
+          <span className="ml-auto">
+            <ConfirmButton label="Delete post" confirm="Delete" disabled={busy} onConfirm={() => void remove()}>
+              <Trash2 className="size-5" />
+            </ConfirmButton>
+          </span>
         </div>
         {msg && <p className="text-sm text-bad">{msg}</p>}
       </div>
@@ -242,7 +255,7 @@ export function Calendar({ companions }: { companions: AdminCompanion[] }) {
     setMsg(null);
     try {
       const { created } = await call<{ created: number }>(`/admin/companions/${who}/plan-week`, { method: 'POST' });
-      setMsg(created ? `${created} drafts added. Read them, then approve.` : 'Nothing new to plan. Add photos in Media first.');
+      setMsg(created ? `${created} drafts added. Read them, then approve.` : 'Nothing new to plan. Add photos in Chat media first.');
       await load();
     } catch (e) {
       setMsg(errMsg(e));
@@ -273,7 +286,7 @@ export function Calendar({ companions }: { companions: AdminCompanion[] }) {
     <>
       <Card title="Plan a week">
         <div className="flex flex-wrap items-end gap-3">
-          <Field label="Companion" hint="Takes photos from Media that were never posted, and writes a caption for each.">
+          <Field label="Companion" hint="Takes photos from Chat media that were never posted, and writes a caption for each.">
             <select className={input} value={who} onChange={(e) => setWho(e.target.value)}>
               {companions.map((c) => (
                 <option key={c.id} value={c.id}>

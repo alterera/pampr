@@ -1,9 +1,11 @@
 import { z } from 'zod';
+import { personaSchema } from '../chat/persona.js';
+import { patchOf } from '../common/validation.js';
 
 const str = (max: number) => z.string().trim().min(1).max(max);
 const strList = (maxItems: number, maxLen = 40) => z.array(str(maxLen)).max(maxItems);
 
-export const companionCreateSchema = z.object({
+const companionFields = z.object({
   name: str(60),
   age: z.number().int().min(18, 'Companions must be 18 or older').max(99),
   gender: str(30),
@@ -11,7 +13,9 @@ export const companionCreateSchema = z.object({
   languages: strList(8).min(1),
   tags: strList(12).default([]),
   bio: str(500),
-  systemPrompt: str(20_000),
+  /** The structured character. null = use systemPrompt. */
+  persona: personaSchema.nullable().optional(),
+  systemPrompt: z.string().trim().max(20_000).default(''),
   welcomeMessage: str(1_000),
   icebreakers: z.array(str(120)).length(3, 'Exactly 3 icebreakers'),
   temperature: z.number().min(0).max(2).default(0.9),
@@ -24,7 +28,8 @@ export const companionCreateSchema = z.object({
   categoryIds: z.array(z.string().uuid()).max(20).optional(),
 });
 
-export const companionUpdateSchema = companionCreateSchema.partial();
+export const companionCreateSchema = companionFields.refine((c) => c.persona || c.systemPrompt, { path: ['persona'], message: 'Give them a personality or a prompt' });
+export const companionUpdateSchema = patchOf(companionFields);
 
 export const categoryCreateSchema = z.object({
   name: str(40),
@@ -39,7 +44,7 @@ export const categoryCreateSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-export const categoryUpdateSchema = categoryCreateSchema.partial();
+export const categoryUpdateSchema = patchOf(categoryCreateSchema);
 
 export const postVisibility = z.enum(['FREE', 'PREMIUM']);
 

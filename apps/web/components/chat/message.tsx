@@ -38,15 +38,20 @@ export function Message({
   retryDisabled?: boolean;
   media?: ReactNode;
 }) {
+  // Companions text in short bursts: each line they write is a message of its own.
+  const parts = m.mine ? [m.text].filter(Boolean) : m.text.split('\n').filter((t) => t.trim());
   return (
     <li className={`flex flex-col gap-1 ${m.mine ? 'items-end' : 'items-start'} ${first ? 'mt-4' : 'mt-1'}`}>
       {m.replyTo && <QuotedPost quote={m.replyTo} name={name} />}
-      {m.text && (
-        <div className={`bubble max-w-[80%] whitespace-pre-wrap break-words ${m.mine ? 'bubble-you' : ''} ${last && !media ? '' : 'bubble-mid'} ${m.failed ? 'opacity-60' : ''}`}>
-          <span className="sr-only">{m.mine ? 'You: ' : `${name}: `}</span>
-          {m.text}
+      {parts.map((text, i) => (
+        <div
+          key={i}
+          className={`bubble max-w-[80%] whitespace-pre-wrap break-words ${m.mine ? 'bubble-you' : ''} ${last && !media && i === parts.length - 1 ? '' : 'bubble-mid'} ${m.failed ? 'opacity-60' : ''}`}
+        >
+          {i === 0 && <span className="sr-only">{m.mine ? 'You: ' : `${name}: `}</span>}
+          {text}
         </div>
-      )}
+      ))}
       {media}
       {m.failed ? (
         <button type="button" onClick={onRetry} disabled={retryDisabled} className="flex min-h-11 max-w-[80%] cursor-pointer items-center gap-2 text-left text-sm text-bad">

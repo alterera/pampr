@@ -18,6 +18,7 @@ import { AppError } from '../common/errors.js';
 import { parseInput } from '../common/validation.js';
 import { MAX_UPLOAD_BYTES } from '../media/image-processor.js';
 import { AdminService, type UploadedImage } from './admin.service.js';
+import { OverviewService } from './overview.service.js';
 import { PostsService } from './posts.service.js';
 import {
   categoryCreateSchema,
@@ -45,7 +46,13 @@ export class AdminController {
   constructor(
     private readonly admin: AdminService,
     private readonly posts: PostsService,
+    private readonly overview: OverviewService,
   ) {}
+
+  @Get('overview')
+  getOverview() {
+    return this.overview.get();
+  }
 
   @Get('companions')
   listCompanions() {

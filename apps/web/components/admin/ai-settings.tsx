@@ -46,7 +46,7 @@ export function AiSettingsAdmin() {
     <form onSubmit={save} className="flex flex-col gap-6">
       <Card title="Chat">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Default chat model" hint="Used by every companion without its own model (set one in the companion form).">
+          <Field label="Default chat model" hint="Used by every companion without its own model (set one under Companions, Profile).">
             <ModelPicker kind="text" value={draft.chatModel} onChange={set('chatModel')} placeholder={`Env default: ${s.envChatModel ?? 'not set'}`} />
           </Field>
           <Field label="Memory summary model" hint="Writes each chat’s long-term memory. Keep it a TEE model if chats must stay private.">

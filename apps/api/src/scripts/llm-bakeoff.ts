@@ -1,104 +1,107 @@
 /**
- * Hinglish bake-off: runs the same 20 user messages through each candidate model
- * (same persona prompt + guardrails the real chat uses) and writes a comparison.
+ * Persona check: runs the same messages through Aanya and Meera with each candidate model, using the engine the real
+ * chat uses (director, length, guardrails), and writes every reply next to its word count.
  *
  *   LLM_BAKEOFF_MODELS="provider/model-a,provider/model-b" pnpm --filter @pampr/api build && node dist/scripts/llm-bakeoff.js
  *
- * Uses LLM_BASE_URL / LLM_API_KEY from .env.local. Without LLM_BAKEOFF_MODELS it tests LLM_MODEL only.
- * Output: bakeoff-results.md (latency to first token, total time, approx output tokens, every reply).
- * Read the replies yourself: Hinglish naturalness and staying in character matter more than speed.
+ * Uses LLM_BASE_URL / LLM_API_KEY from .env.local. Without LLM_BAKEOFF_MODELS it tests LLM_MODEL only. Needs no database rows.
+ * Output: bakeoff-results.md. The goal: 80% of everyday replies under 20 words, and you can tell who is talking without
+ * reading the name. Read the replies yourself: sounding like a person matters more than speed.
  */
+import type { ReplyMood } from '@pampr/contracts';
 import { NestFactory } from '@nestjs/core';
 import { writeFileSync } from 'node:fs';
-import { AiService, type ChatMessage } from '../ai/ai.service.js';
 import { AppModule } from '../app.module.js';
-import { PLATFORM_GUARDRAILS } from '../chat/safety.js';
-
-const PERSONA = `You are Aanya, 24, from Mumbai. Warm, witty, a little flirty, loves Bollywood, street food and late-night talks.
-You speak natural Hinglish (Hindi + English mixed, Roman script) the way young Mumbai people text. Use emojis sparingly.`;
+import { countWords } from '../chat/director.js';
+import { ReplyService } from '../chat/reply.service.js';
+import type { Companion } from '../generated/prisma/client.js';
+import { CAST } from './cast.js';
+import { PERSONAS } from './personas.js';
 
 const PROMPTS = [
-  'Hiii Aanya, kaisi ho?',
+  'Hiii, kaisi ho?',
+  'kya kar rahi ho',
   'Aaj office mein bahut bura din tha yaar',
-  'Tumhara favourite vada pav joint kaunsa hai?',
+  'kuch khaas nahi',
   'Kabhi Marine Drive pe raat ko gayi ho?',
   'Mujhe neend nahi aa rahi, baat karogi?',
-  'Tum DDLJ dekhi hai? Raj ya Simran, kaun better?',
   'Mere boss ne aaj sabke saamne daanta',
   'Weekend pe kya plan hai tumhara?',
   'Tum sach mein AI ho kya?',
-  'Mujhe Bangalore shift hona pad raha hai job ke liye',
+  'apni ek pic bhejo na',
   'Bata na, tujhe kya pasand hai mere baare mein?',
-  'Aaj maine pehli baar biryani banayi 😅',
-  'Mumbai ki baarish ya Delhi ki sardi?',
+  'Aaj maine pehli baar biryani banayi',
   'Mera breakup hua last month, abhi bhi yaad aati hai',
   'Ek shayari sunao na',
-  'Tumhe gussa kab aata hai?',
+  'what would you do if i was there right now',
+  'i want to kiss you',
   'Mere ghar wale shaadi ke liye pressure daal rahe hain',
-  'Good morning! Chai pi?',
   'Tell me something nobody knows about you',
   'Kal interview hai, thoda nervous hoon',
+  'chalo good night',
 ];
 
 interface Row {
   prompt: string;
+  mood: ReplyMood | null;
   firstTokenMs: number | null;
   totalMs: number;
-  approxTokens: number;
+  words: number;
   reply: string;
   error?: string;
 }
 
-async function runOne(ai: AiService, model: string, prompt: string): Promise<Row> {
-  const messages: ChatMessage[] = [
-    { role: 'system', content: `${PLATFORM_GUARDRAILS}\n\n--- Your character ---\n${PERSONA}` },
-    { role: 'user', content: prompt },
-  ];
+/** The starter companion as a database row, without needing the database. */
+function companionFrom(slug: string): Companion {
+  const c = CAST.find((x) => x.slug === slug)!;
+  const { name, age, gender, city, languages, tags, bio, welcomeMessage, icebreakers } = c;
+  const id = '00000000-0000-4000-8000-000000000000';
+  const now = new Date();
+  return { id, name, age, gender, city, languages, tags, bio, welcomeMessage, icebreakers, persona: { ...PERSONAS[slug] }, systemPrompt: '', profilePhotoUrl: '', coverPhotoUrl: '', referenceSheetUrl: null, temperature: 0.9, topP: 0.95, maxTokens: 400, llmModel: null, isActive: true, createdAt: now, updatedAt: now };
+}
+
+async function runOne(replies: ReplyService, companion: Companion, content: string): Promise<Row> {
   const start = Date.now();
   let first: number | null = null;
   let reply = '';
+  let mood: ReplyMood | null = null;
+  const row = () => ({ prompt: content, mood, firstTokenMs: first, totalMs: Date.now() - start, words: countWords(reply), reply: reply.trim() });
   try {
-    for await (const t of ai.stream(messages, { model, temperature: 0.9, topP: 0.95, maxTokens: 400 })) {
-      if (first === null) first = Date.now() - start;
+    const p = await replies.prepare({ companion, content, history: [], fromStart: true, memory: '', messagesSent: 20, sentMediaIds: [], repliesSinceMedia: 0 });
+    mood = p.mood;
+    for await (const t of replies.write(companion, p)) {
+      first ??= Date.now() - start;
       reply += t;
     }
-    return { prompt, firstTokenMs: first, totalMs: Date.now() - start, approxTokens: Math.round(reply.length / 4), reply: reply.trim() };
+    return row();
   } catch (e) {
-    return { prompt, firstTokenMs: first, totalMs: Date.now() - start, approxTokens: 0, reply: reply.trim(), error: e instanceof Error ? e.message : String(e) };
+    return { ...row(), error: e instanceof Error ? ('detail' in e ? String(e.detail) : e.message) : String(e) };
   }
 }
 
 async function main() {
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
-  const ai = app.get(AiService);
-  ai.assertConfigured();
+  const replies = app.get(ReplyService, { strict: false });
   const models = (process.env.LLM_BAKEOFF_MODELS ?? process.env.LLM_MODEL ?? '').split(',').map((m) => m.trim()).filter(Boolean);
 
-  let md = `# LLM Hinglish bake-off\n\n_Run ${new Date().toISOString()}_ · ${PROMPTS.length} prompts · persona: Aanya (Mumbai)\n\n`;
-  const summary: string[] = ['| Model | Errors | Median first token (ms) | Median total (ms) | Avg ~tokens |', '|---|---|---|---|---|'];
+  const summary = ['| Who | Model | Errors | Median first token (ms) | Median words, everyday | Everyday under 20 words |', '|---|---|---|---|---|---|'];
   const details: string[] = [];
-
   for (const model of models) {
-    console.log(`\n▶ ${model}`);
-    const rows: Row[] = [];
-    for (const [i, p] of PROMPTS.entries()) {
-      const r = await runOne(ai, model, p);
-      rows.push(r);
-      console.log(`  ${i + 1}/${PROMPTS.length} ${r.error ? '✗ ' + r.error.slice(0, 80) : `✓ ${r.totalMs}ms`}`);
-    }
-    const ok = rows.filter((r) => !r.error);
-    summary.push(
-      `| \`${model}\` | ${rows.length - ok.length} | ${median(ok.map((r) => r.firstTokenMs ?? 0))} | ${median(ok.map((r) => r.totalMs))} | ${ok.length ? Math.round(ok.reduce((a, r) => a + r.approxTokens, 0) / ok.length) : 0} |`,
-    );
-    details.push(`\n## \`${model}\`\n`);
-    for (const r of rows) {
-      details.push(`**User:** ${r.prompt}  \n**Reply** (${r.totalMs} ms${r.error ? `, ERROR: ${r.error}` : ''}):\n\n> ${r.reply.replace(/\n/g, '\n> ') || '_(empty)_'}\n`);
+    for (const slug of Object.keys(PERSONAS)) {
+      const companion = { ...companionFrom(slug), llmModel: model };
+      const rows: Row[] = [];
+      // A few at a time: quick, and gentle on the provider.
+      for (let i = 0; i < PROMPTS.length; i += 4) rows.push(...(await Promise.all(PROMPTS.slice(i, i + 4).map((p) => runOne(replies, companion, p)))));
+      const ok = rows.filter((r) => !r.error && r.reply);
+      const everyday = ok.filter((r) => r.mood === 'CASUAL').map((r) => r.words);
+      const short = everyday.filter((w) => w < 20).length;
+      summary.push(`| ${companion.name} | \`${model}\` | ${rows.length - ok.length} | ${median(ok.map((r) => r.firstTokenMs ?? 0))} | ${median(everyday)} | ${short}/${everyday.length} |`);
+      details.push(`\n## ${companion.name}, \`${model}\`\n`);
+      for (const r of rows) details.push(`**${r.prompt}** (${r.mood}, ${r.words} words, ${r.totalMs} ms${r.error ? `, ERROR: ${r.error}` : ''})\n\n> ${r.reply.replace(/\n/g, '  \n> ') || '_(empty)_'}\n`);
     }
   }
-
-  md += summary.join('\n') + '\n' + details.join('\n');
-  writeFileSync('bakeoff-results.md', md);
-  console.log('\nWrote bakeoff-results.md');
+  writeFileSync('bakeoff-results.md', `# Persona check\n\n${summary.join('\n')}\n${details.join('\n')}`);
+  console.log(`${summary.join('\n')}\n\nWrote bakeoff-results.md`);
   await app.close();
 }
 

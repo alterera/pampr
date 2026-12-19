@@ -2,26 +2,21 @@ import { HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import type { z } from 'zod';
-import { AiSettingsService } from '../ai/ai-settings.service.js';
-import { AiService, type ChatMessage } from '../ai/ai.service.js';
+import { AiService } from '../ai/ai.service.js';
 import { AppError, BusyError } from '../common/errors.js';
 import type { Env } from '../config/env.js';
 import { toCompanionProfile } from '../content/dto.js';
-import type { Companion, CompanionMedia, Message, Post } from '../generated/prisma/client.js';
+import type { ChatSession, Companion, CompanionMedia, Message, Post } from '../generated/prisma/client.js';
 import type { toChatMediaView } from '../media/media.dto.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LockService } from '../redis/lock.service.js';
 import { EntitlementsService } from '../subscriptions/entitlements.service.js';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
-import { ChatMediaService, type MediaCatalog } from './chat-media.service.js';
-import { MediaTagFilter } from './media-tag.js';
-import { CRISIS_INSTRUCTION, isCrisisMessage, PLATFORM_GUARDRAILS } from './safety.js';
+import { ChatMediaService } from './chat-media.service.js';
+import { FREE_CONTEXT, memoryFor, MemoryService, PREMIUM_CONTEXT } from './memory.service.js';
+import { ReplyService, type ReplyInput } from './reply.service.js';
 import type { sendMessageSchema } from './schemas.js';
 
-/** Messages sent to the LLM verbatim; older ones live in the rolling summary. */
-const CONTEXT_MESSAGES = 20;
-/** Summarize once this many messages have piled up since the last summary. */
-const SUMMARIZE_AFTER = 40;
 const HISTORY_PAGE = 50;
 /** One message in flight per user; generous so a slow model never loses the lock mid-stream. */
 const LOCK_TTL_MS = 120_000;
@@ -39,7 +34,6 @@ export function toMessageView(m: Message & { replyTo?: Post | null }, media: Ret
 @Injectable()
 export class ChatService {
   private readonly logger = new Logger(ChatService.name);
-  private readonly summarizing = new Set<string>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -48,7 +42,8 @@ export class ChatService {
     private readonly subs: SubscriptionsService,
     private readonly entitlements: EntitlementsService,
     private readonly config: ConfigService<Env, true>,
-    private readonly aiSettings: AiSettingsService,
+    private readonly replies: ReplyService,
+    private readonly memory: MemoryService,
     private readonly chatMedia: ChatMediaService,
   ) {}
 
@@ -147,9 +142,7 @@ export class ChatService {
         create: { userId, companionId },
         update: {},
       });
-      const catalog = await this.chatMedia.catalogFor(companionId, session.id, input.content);
-      const context = await this.buildContext(companion, session, input.content, catalog, replyTo);
-      const model = await this.aiSettings.chatModelFor(companion);
+      const prepared = await this.replies.prepare(await this.context(companion, session, input.content, premium, replyTo));
 
       // ---- From here on we are streaming: errors become SSE events. ----
       const abort = new AbortController();
@@ -167,38 +160,31 @@ export class ChatService {
       };
 
       send('typing', {});
-      let reply = '';
-      // Media tags ([[SEND:m1]]) are removed from the stream before the user sees them.
-      const tags = new MediaTagFilter();
-      const emit = (text: string) => {
-        if (!text) return;
-        reply += text;
-        send('token', { t: text });
-      };
+      const emit = (t: string) => t && send('token', { t });
+      let reply: { text: string; media: CompanionMedia | null };
       try {
-        const it = this.ai
-          .stream(context, { model, temperature: companion.temperature, topP: companion.topP, maxTokens: companion.maxTokens, signal: abort.signal })
-          [Symbol.asyncIterator]();
+        const it = this.replies.write(companion, prepared, abort.signal);
         // The LLM request starts immediately; the first token is held back until the
         // simulated typing delay has passed (immersion, vision §3).
         const [, first] = await Promise.all([sleep(this.typingDelay()), it.next()]);
-        for (let r = first; !r.done; r = await it.next()) {
-          if (abort.signal.aborted) break;
-          emit(tags.push(r.value));
+        let r = first;
+        while (!r.done) {
+          if (abort.signal.aborted) return; // client left: nothing saved or counted
+          emit(r.value);
+          r = await it.next();
         }
-        emit(tags.end());
+        reply = r.value;
       } catch (e) {
-        if (abort.signal.aborted) return; // client left: nothing saved or counted
+        if (abort.signal.aborted) return;
         this.logger.warn(`LLM failed for companion ${companionId}: ${errorDetail(e)}`);
         send('error', errorPayload(e, 'AI_UNAVAILABLE'));
         return;
       }
 
       if (abort.signal.aborted) return;
-      reply = reply.trim();
-      // Only items from this reply's catalog can be attached: the model can't pick arbitrary media.
-      const media: CompanionMedia | null = tags.codes.map((c) => catalog?.byCode.get(c)).find((m) => m !== undefined) ?? null;
-      if (!reply && !media) {
+      const { text, media } = reply;
+      // A photo can go out without words.
+      if (!text && !media) {
         send('error', errorPayload(null, 'AI_UNAVAILABLE'));
         return;
       }
@@ -208,12 +194,12 @@ export class ChatService {
           await tx.message.create({ data: { sessionId: session.id, role: 'USER', content: input.content, clientMessageId, replyToPostId: replyTo?.id, createdAt: receivedAt } });
           await tx.chatSession.update({ where: { id: session.id }, data: { unread: 0 } });
           await tx.user.updateMany({ where: { id: userId, pingAnswered: false }, data: { pingAnswered: true } });
-          return tx.message.create({ data: { sessionId: session.id, role: 'COMPANION', content: reply, mediaId: media?.id ?? null, createdAt: new Date() } });
+          return tx.message.create({ data: { sessionId: session.id, role: 'COMPANION', content: text, mediaId: media?.id ?? null, createdAt: new Date() } });
         });
         const view = toMessageView(msg, media ? (await this.chatMedia.views(userId, [media])).get(media.id)! : null);
         send('done', { message: view, allowance: await this.entitlements.messageAllowance(userId, premium) });
-        // Long-term memory is part of Premium; free chats remember the latest messages only.
-        if (premium) void this.maybeSummarize(session.id);
+        // The full memory is part of Premium; free chats remember only the basics.
+        void this.memory.update(session.id, premium);
       } catch (e) {
         if (!(e instanceof AppError)) this.logger.error(`chat commit failed: ${errorDetail(e)}`);
         send('error', errorPayload(e, 'INTERNAL_ERROR'));
@@ -224,74 +210,35 @@ export class ChatService {
     }
   }
 
-  private async buildContext(
-    companion: Companion,
-    session: { id: string; summary: string; summarizedUpTo: Date | null },
-    content: string,
-    catalog: MediaCatalog | null,
-    replyTo: Post | null,
-  ): Promise<ChatMessage[]> {
-    const recent = await this.prisma.message.findMany({
-      where: {
-        sessionId: session.id,
-        role: { in: ['USER', 'COMPANION'] },
-        ...(session.summarizedUpTo ? { createdAt: { gt: session.summarizedUpTo } } : {}),
-      },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: CONTEXT_MESSAGES,
-      include: { media: { select: { type: true, caption: true } }, replyTo: true },
-    });
-    recent.reverse();
-
-    let system = `${PLATFORM_GUARDRAILS}\n\n--- Your character ---\n${companion.systemPrompt}`;
-    if (session.summary) system += `\n\n--- What you remember from earlier chats with this user ---\n${session.summary}`;
-    const crisis = isCrisisMessage(content);
-    if (crisis) system += `\n\n${CRISIS_INSTRUCTION}`;
-    else if (catalog) system += `\n\n${catalog.instructions}`;
-
-    const messages: ChatMessage[] = [{ role: 'system', content: system }];
-    // The user saw the welcome message as the conversation opener.
-    if (!session.summary && recent.length < CONTEXT_MESSAGES) messages.push({ role: 'assistant', content: companion.welcomeMessage });
-    for (const m of recent) {
-      // The model remembers what it already sent (it never sees the files themselves).
-      const note = m.media ? ` [sent a ${m.media.type === 'VIDEO' ? 'video' : 'photo'}: ${m.media.caption || 'untitled'}]` : '';
-      messages.push({ role: m.role === 'USER' ? 'user' : 'assistant', content: `${m.replyTo ? replyNote(m.replyTo) : ''}${m.content}${note}`.trim() });
-    }
-    messages.push({ role: 'user', content: `${replyTo ? replyNote(replyTo) : ''}${content}` });
-    return messages;
-  }
-
-  /** Rolling memory: fold everything but the newest messages into a short summary. Never blocks a reply. */
-  private async maybeSummarize(sessionId: string) {
-    if (this.summarizing.has(sessionId)) return;
-    this.summarizing.add(sessionId);
-    try {
-      const session = await this.prisma.chatSession.findUnique({ where: { id: sessionId }, include: { companion: { select: { name: true } } } });
-      if (!session) return;
-      const pending = await this.prisma.message.findMany({
-        where: { sessionId, role: { in: ['USER', 'COMPANION'] }, ...(session.summarizedUpTo ? { createdAt: { gt: session.summarizedUpTo } } : {}) },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      });
-      if (pending.length <= SUMMARIZE_AFTER) return;
-      const older = pending.slice(0, pending.length - CONTEXT_MESSAGES);
-      const transcript = older.map((m) => `${m.role === 'USER' ? 'User' : session.companion.name}: ${m.content}`).join('\n');
-      const summary = await this.ai.complete(
-        [
-          {
-            role: 'system',
-            content: `You maintain the long-term memory of ${session.companion.name}, an AI companion, about one user. Write a concise summary (max 200 words, bullet points) of facts about the user (name, city, job, likes, important events, feelings), running jokes, and relationship tone. Merge with the existing memory; drop trivia. Write in English.`,
-          },
-          { role: 'user', content: `Existing memory:\n${session.summary || '(none)'}\n\nNew conversation:\n${transcript}` },
-        ],
-        { model: await this.aiSettings.summaryModel(), temperature: 0.3, maxTokens: 400 },
-      );
-      if (!summary) return;
-      await this.prisma.chatSession.update({ where: { id: sessionId }, data: { summary, summarizedUpTo: older[older.length - 1].createdAt } });
-    } catch (e) {
-      this.logger.warn(`summary failed for session ${sessionId}: ${errorDetail(e)}`);
-    } finally {
-      this.summarizing.delete(sessionId);
-    }
+  /** Everything the reply depends on: recent messages, memory, and what was sent before. */
+  private async context(companion: Companion, session: ChatSession, content: string, premium: boolean, replyTo: Post | null): Promise<ReplyInput> {
+    const sessionId = session.id;
+    const take = premium ? PREMIUM_CONTEXT : FREE_CONTEXT;
+    // With a summary in the prompt, only what came after it is read word for word.
+    const since = premium && session.summary ? session.summarizedUpTo : null;
+    const [recent, sent, messagesSent] = await Promise.all([
+      this.prisma.message.findMany({
+        where: { sessionId, role: { in: ['USER', 'COMPANION'] }, ...(since ? { createdAt: { gt: since } } : {}) },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take,
+        include: { media: { select: { type: true, caption: true } }, replyTo: true },
+      }),
+      this.prisma.message.findMany({ where: { sessionId, mediaId: { not: null } }, select: { mediaId: true, createdAt: true }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.message.count({ where: { sessionId, role: 'USER' } }),
+    ]);
+    const lastSent = sent[0]?.createdAt;
+    const repliesSinceMedia = await this.prisma.message.count({ where: { sessionId, role: 'COMPANION', ...(lastSent ? { createdAt: { gt: lastSent } } : {}) } });
+    return {
+      companion,
+      content,
+      history: recent.reverse().map((m) => ({ mine: m.role === 'USER', content: m.content, media: m.media, replyTo: m.replyTo })),
+      fromStart: !since && recent.length < take,
+      memory: memoryFor(session, premium),
+      messagesSent,
+      sentMediaIds: sent.map((m) => m.mediaId!),
+      repliesSinceMedia,
+      replyTo,
+    };
   }
 
   private typingDelay(): number {
@@ -305,12 +252,6 @@ export class ChatService {
     if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Companion not found.' });
     return c;
   }
-}
-
-/** Tells the companion which of their own posts the user is answering. */
-function replyNote(p: Post) {
-  const about = [p.description, p.caption && `caption: "${p.caption}"`].filter(Boolean).join('; ');
-  return `[replying to your ${p.kind === 'STORY' ? 'story' : 'post'}${about ? ` (${about})` : ''}] `;
 }
 
 function sleep(ms: number) {

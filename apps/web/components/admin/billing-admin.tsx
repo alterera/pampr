@@ -5,14 +5,15 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '@/components/providers';
 import { formatDate, inr, PLAN_LABELS, PLAN_ORDER } from '@/lib/plans';
 import type { AdminCoupon, AdminSubscription, CouponRedemption, CouponType, PlanCode, SubscriptionPlan } from '@pampr/contracts';
-import { Toggle } from '@/components/ui';
+import { Segmented, Toggle } from '@/components/ui';
 import { LimitsCard, PlansCard } from './pricing';
 import { Card, errMsg, Field, fromLocalInput, ghost, input, primary, toLocalInput } from './ui';
 
-/** Admin → Billing: Premium pricing, promo codes, manual Premium. */
+/** Admin → Premium: Premium pricing, promo codes, manual Premium. */
 export function BillingAdmin() {
   const { call } = useApp();
   const [plans, setPlans] = useState<SubscriptionPlan[] | null>(null);
+  const [view, setView] = useState<'prices' | 'codes' | 'members'>('prices');
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
@@ -32,10 +33,24 @@ export function BillingAdmin() {
       {error && <p className="rounded-xl bg-bad/10 p-4 text-sm text-bad">{error}</p>}
       {plans ? (
         <>
-          <PlansCard plans={plans} onChanged={load} />
-          <LimitsCard />
-          <CouponsCard plans={plans} />
-          <PremiumCard />
+          <Segmented
+            label="Premium"
+            value={view}
+            options={[
+              { value: 'prices', label: 'Prices and limits' },
+              { value: 'codes', label: 'Promo codes' },
+              { value: 'members', label: 'Members' },
+            ]}
+            onChange={setView}
+          />
+          {view === 'prices' && (
+            <>
+              <PlansCard plans={plans} onChanged={load} />
+              <LimitsCard />
+            </>
+          )}
+          {view === 'codes' && <CouponsCard plans={plans} />}
+          {view === 'members' && <PremiumCard />}
         </>
       ) : (
         !error && <div className="h-64 wait" />
@@ -482,7 +497,7 @@ function PremiumCard() {
   };
 
   return (
-    <Card title="Subscriptions">
+    <Card title="Members">
       <div className="flex flex-col gap-4">
         <form onSubmit={grant} className="flex flex-wrap items-end gap-3">
           <Field label="Grant Premium to (email)" hint="For support and testing. The user must have signed in once.">

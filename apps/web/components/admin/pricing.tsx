@@ -12,28 +12,11 @@ import { Card, errMsg, Field, ghost, input, primary } from './ui';
 export function PlansCard({ plans, onChanged }: { plans: SubscriptionPlan[]; onChanged: () => Promise<void> }) {
   return (
     <Card title="Premium prices">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[40rem] text-left">
-          <thead className="text-sm">
-            <tr>
-              <th className="pb-2 font-medium">Plan</th>
-              <th className="pb-2 font-medium">Price (₹)</th>
-              <th className="pb-2 font-medium">A day</th>
-              <th className="pb-2 font-medium">Discount</th>
-              <th className="pb-2 font-medium">Badge</th>
-              <th className="pb-2 font-medium">On sale</th>
-              <th>
-                <span className="sr-only">Save</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-rule">
-            {plans.map((p) => (
-              <PlanRow key={`${p.code}-${p.priceInr}-${p.badge}-${p.isActive}`} plan={p} onSaved={onChanged} />
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ul className="flex flex-col divide-y divide-rule">
+        {plans.map((p) => (
+          <PlanRow key={`${p.code}-${p.priceInr}-${p.badge}-${p.isActive}`} plan={p} onSaved={onChanged} />
+        ))}
+      </ul>
     </Card>
   );
 }
@@ -63,31 +46,37 @@ function PlanRow({ plan, onSaved }: { plan: SubscriptionPlan; onSaved: () => Pro
   }
 
   return (
-    <tr className="align-middle">
-      <td className="py-3 pr-3 font-medium text-fg">{plan.label}</td>
-      <td className="py-3 pr-3">
-        <input className={`${input} w-28`} type="number" min={1} aria-label={`${plan.label} price`} aria-invalid={!valid} value={price} onChange={(e) => setPrice(e.target.value)} />
-        {error && <p className="mt-1 text-sm text-bad">{error}</p>}
-      </td>
-      <td className="py-3 pr-3">{inr(plan.perDayInr)}</td>
-      <td className="py-3 pr-3">{plan.discountPct > 0 ? `${plan.discountPct}%` : 'None'}</td>
-      <td className="py-3 pr-3">
-        <input className={`${input} w-36`} aria-label={`${plan.label} badge`} value={badge} maxLength={24} placeholder="Most popular" onChange={(e) => setBadge(e.target.value)} />
-      </td>
-      <td className="py-3 pr-3">
+    <li className="grid grid-cols-2 items-end gap-x-3 gap-y-4 py-5 first:pt-0 last:pb-0 lg:grid-cols-[1.3fr_1fr_1.3fr_auto_auto]">
+      <p className="col-span-2 lg:col-span-1 lg:pb-2">
+        <span className="block font-medium text-fg">{plan.label}</span>
+        <span className="text-sm">
+          {inr(plan.perDayInr)} a day{plan.discountPct > 0 && `, ${plan.discountPct}% off`}
+        </span>
+      </p>
+      <Field label="Price (₹)">
+        <input className={input} type="number" min={1} aria-label={`${plan.label} price`} aria-invalid={!valid} value={price} onChange={(e) => setPrice(e.target.value)} />
+      </Field>
+      <Field label="Badge">
+        <input className={input} aria-label={`${plan.label} badge`} value={badge} maxLength={24} placeholder="None" onChange={(e) => setBadge(e.target.value)} />
+      </Field>
+      <div className="flex min-h-11 items-center gap-3">
         <Toggle checked={active} onChange={setActive} label={`${plan.label} on sale`} />
-      </td>
-      <td className="py-3 text-right">
-        <button className={ghost} disabled={!dirty || !valid || saving} onClick={() => void save()}>
-          <Save className="size-4" /> Save
-        </button>
-      </td>
-    </tr>
+        <span aria-hidden>{active ? 'On sale' : 'Off'}</span>
+      </div>
+      <button className={`${ghost} justify-self-end`} disabled={!dirty || !valid || saving} onClick={() => void save()} aria-label={`Save ${plan.label}`}>
+        <Save className="size-4" aria-hidden /> Save
+      </button>
+      {error && (
+        <p role="alert" className="col-span-full text-sm text-bad">
+          {error}
+        </p>
+      )}
+    </li>
   );
 }
 
 const LIMITS: { key: Exclude<keyof LimitSettings, 'companionsWriteFirst'>; label: string; hint: string }[] = [
-  { key: 'freeFirstDayMessages', label: 'Free messages, first day', hint: 'Enough to get attached.' },
+  { key: 'freeFirstDayMessages', label: 'Free messages, first day', hint: 'Enough to see if they click.' },
   { key: 'freeDailyMessages', label: 'Free messages, every day after', hint: 'New ones at midnight, Indian time.' },
   { key: 'premiumDailyMessages', label: 'Premium messages a day', hint: 'Sold as unlimited. This stops bots.' },
   { key: 'freeMediaTrial', label: 'Free chat photos to try', hint: 'Once per person.' },

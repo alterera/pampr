@@ -136,8 +136,36 @@ export interface AdminReport {
   text: string | null;
 }
 
+/** What they call the user in Hindi: the closeness of "you". */
+export type AddressForm = 'tum' | 'aap' | 'tu';
+
+/** A companion's character, field by field. The API turns it into the prompt (apps/api/src/chat/persona.ts). */
+export interface Persona {
+  core: string;
+  hidden: string;
+  wants: string;
+  life: string;
+  loves: string;
+  hates: string;
+  speech: string;
+  comfort: string;
+  intimacy: string;
+  never: string;
+  address: AddressForm;
+  /** Words in an everyday reply. Emotional and intimate moments get more. */
+  replyWords: number;
+  /** Teases once before the first photo in a chat. */
+  teasePhotos: boolean;
+  /** How their day is going. One is picked each day, the same for everyone. */
+  dayMoods: string[];
+  /** Each line of `reply` is its own bubble. */
+  examples: { user: string; reply: string }[];
+}
+
 /** Admin view of a companion (includes private fields). */
 export interface AdminCompanion extends Omit<CompanionProfile, 'followerCount'> {
+  /** null: the companion still runs on the plain `systemPrompt`. */
+  persona: Persona | null;
   systemPrompt: string;
   temperature: number;
   topP: number;
@@ -148,7 +176,8 @@ export interface AdminCompanion extends Omit<CompanionProfile, 'followerCount'> 
   referenceSheetUrl: string | null;
   isActive: boolean;
   categoryIds: string[];
-  _count?: { posts: number };
+  /** Posts, and library items that are live in chat. */
+  _count?: { posts: number; media: number };
 }
 
 export type MediaKind = 'IMAGE' | 'VIDEO';
@@ -197,6 +226,31 @@ export interface ChatMediaUnlockResult {
   url: string;
   expiresIn: number;
   freeMediaLeft: number;
+}
+
+// ---------- Admin: overview and test chat ----------
+
+export interface AdminOverview {
+  users: { total: number; new7d: number; active7d: number };
+  messages: { today: number; last7d: number };
+  premium: { active: number; sales30d: number; revenue30dInr: number; payingUsers: number };
+  /** Waiting for the admin. */
+  todo: { reports: number; postsToApprove: number; mediaDrafts: number };
+}
+
+export type ReplyMood = 'CRISIS' | 'SAD' | 'INTIMATE' | 'STORY' | 'GOODBYE' | 'CASUAL';
+export type Closeness = 'NEW' | 'FAMILIAR' | 'CLOSE' | 'ATTACHED';
+
+/** One reply from the test chat. Nothing is saved. */
+export interface TestChatReply {
+  reply: string;
+  media: { id: string; type: MediaKind; caption: string; url: string | null } | null;
+  /** What the engine decided before the model wrote anything. */
+  mood: ReplyMood;
+  photo: 'NONE' | 'OFFERED' | 'SENT' | 'TEASED' | 'EMPTY';
+  words: number;
+  ms: number;
+  model: string | null;
 }
 
 // ---------- AI models + media library (admin) ----------

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { patchOf } from '../common/validation.js';
 import { PLAN_CODES } from './pricing.js';
 
 export const planCodeSchema = z.enum(PLAN_CODES);
@@ -44,6 +45,6 @@ export const couponCreateSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-export const couponUpdateSchema = couponCreateSchema.omit({ code: true }).partial();
+export const couponUpdateSchema = patchOf(couponCreateSchema.omit({ code: true }));
 
 export const grantSubscriptionSchema = z.object({ email: z.string().trim().toLowerCase().email(), planCode: planCodeSchema });

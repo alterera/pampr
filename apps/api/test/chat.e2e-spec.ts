@@ -140,6 +140,21 @@ describe('Chat: streaming replies, daily limits', () => {
     expect(res.body as string).not.toContain('TOP SECRET');
   });
 
+  it('ends a rambling reply at a sentence, and free chats remember the basics', async () => {
+    const { id, token } = await newUser();
+    const normal = ai.reply;
+    ai.reply = Array.from({ length: 60 }, () => 'Yeh ek kaafi lambi baat hai. ');
+    const said = parseSse((await send(token, 'kaise ho').expect(200)).body as string).at(-1)!.data.message as { content: string };
+    ai.reply = normal;
+    expect(said.content).toMatch(/hai\.$/);
+    expect(said.content.split(' ').length).toBeLessThan(30);
+
+    for (let i = 0; i < 8; i++) await send(token, 'main Pune se hoon').expect(200);
+    await expect.poll(async () => (await ctx.prisma.chatSession.findFirst({ where: { userId: id } }))?.basics).toBe('- likes chai');
+    await send(token, 'aur batao').expect(200);
+    expect(ai.calls.at(-1)![0].content).toContain('- likes chai');
+  }, 30_000);
+
   it('adds crisis guidance when the user sounds at risk', async () => {
     const { token } = await newUser();
     await send(token, 'yaar main marna chahta hoon').expect(200);

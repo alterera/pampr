@@ -90,7 +90,8 @@ export class AiService {
         }
       }
     } finally {
-      reader.releaseLock();
+      // Also when the caller has heard enough: stop the provider, so the rest isn't generated and paid for.
+      await reader.cancel().catch(() => undefined);
     }
   }
 

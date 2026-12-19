@@ -6,6 +6,9 @@ import type { Env } from '../config/env.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EntitlementsService, startOfIstDay } from '../subscriptions/entitlements.service.js';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
+import { memoryFor } from './memory.service.js';
+import { characterPrompt, dayMood } from './persona.js';
 import { PLATFORM_GUARDRAILS } from './safety.js';
 
 const EVERY_MS = 10 * 60_000;
@@ -30,6 +33,7 @@ export class FirstMessageService implements OnModuleInit, OnModuleDestroy {
     private readonly ai: AiService,
     private readonly aiSettings: AiSettingsService,
     private readonly entitlements: EntitlementsService,
+    private readonly subs: SubscriptionsService,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
@@ -89,6 +93,8 @@ export class FirstMessageService implements OnModuleInit, OnModuleDestroy {
   private async write(userId: string, companionId: string) {
     const c = await this.prisma.companion.findUniqueOrThrow({ where: { id: companionId } });
     const session = await this.prisma.chatSession.upsert({ where: { userId_companionId: { userId, companionId } }, create: { userId, companionId }, update: {} });
+    const memory = memoryFor(session, await this.subs.isPremium(userId));
+    const today = dayMood(c);
     const recent = await this.prisma.message.findMany({ where: { sessionId: session.id }, orderBy: { createdAt: 'desc' }, take: 8 });
     const history = recent
       .reverse()
@@ -96,10 +102,10 @@ export class FirstMessageService implements OnModuleInit, OnModuleDestroy {
       .join('\n');
     const text = await this.ai.complete(
       [
-        { role: 'system', content: `${PLATFORM_GUARDRAILS}\n\n--- Your character ---\n${c.systemPrompt}${session.summary ? `\n\n--- What you remember ---\n${session.summary}` : ''}` },
+        { role: 'system', content: `${PLATFORM_GUARDRAILS}\n\n--- Your character ---\n${characterPrompt(c)}${memory ? `\n\n--- What you remember about them ---\n${memory}` : ''}` },
         {
           role: 'user',
-          content: `${history ? `Your last messages with this user:\n${history}\n\n` : ''}It is evening and they are not online. Send them one short text (under 20 words) that makes them want to answer: something from your day, or about what you talked about. Flirty is fine, nothing explicit. Don't guilt them for being away. Write only the message.`,
+          content: `${history ? `Your last messages with this user:\n${history}\n\n` : ''}It is evening and they are not online.${today ? ` Your day so far: ${today}.` : ''} Send them one short text (under 20 words) that makes them want to answer: something from your day, or about what you talked about. Flirty is fine, nothing explicit. Don't guilt them for being away. Write only the message.`,
         },
       ],
       { model: await this.aiSettings.chatModelFor(c), temperature: c.temperature, maxTokens: 80 },

@@ -1,3 +1,4 @@
+import type { ReplyMood, TestChatReply } from '@pampr/contracts';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PremiumRequiredError } from '../common/errors.js';
 import type { CompanionMedia } from '../generated/prisma/client.js';
@@ -7,20 +8,42 @@ import { LockService } from '../redis/lock.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { EntitlementsService } from '../subscriptions/entitlements.service.js';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
+import { fitScore, playsAlong, readMediaRequest } from './media-request.js';
 
-/** Items offered to the LLM per reply (keeps the prompt short). */
-const CATALOG_SIZE = 12;
-/** Without an explicit request, the companion may send media at most every N replies. */
+/** Items offered to the LLM when nobody asked (keeps the prompt short). */
+const OFFER_SIZE = 8;
+/** Without a request, the companion may send media at most every N replies. */
 const MIN_REPLIES_BETWEEN_MEDIA = 4;
 const VIDEO_URL_TTL = 15 * 60;
-/** The user seems to be asking for a photo/video (English + Hinglish). */
-const ASKS_FOR_MEDIA = /\b(pics?|pictures?|photos?|selfies?|snaps?|videos?|clips?|vids?|send|show|dikha\w*|bhej\w*|tasveer|tasvir|photu)\b|📸|📷|🤳/i;
 
-export interface MediaCatalog {
-  /** Short code (m1…) → library item. */
-  byCode: Map<string, CompanionMedia>;
-  instructions: string;
+export interface MediaContext {
+  companionId: string;
+  content: string;
+  /** Teases once before the first photo in a chat. */
+  tease: boolean;
+  mood: ReplyMood;
+  /** Library items this chat already has. */
+  sentIds: string[];
+  repliesSinceMedia: number;
+  /** Their message before this one. */
+  previous?: string;
 }
+
+/**
+ * What happens with photos in this reply. When they ask, the code picks the item and attaches it; the model only writes
+ * the words, so it can't forget. When nobody asked, the model may choose from a short list (see media-tag.ts).
+ */
+export interface MediaPlan {
+  photo: TestChatReply['photo'];
+  instructions: string;
+  /** Goes out with the reply, whatever the model writes. */
+  attach: CompanionMedia | null;
+  /** Short code (m1…) → item the model may send by itself. */
+  offered: Map<string, CompanionMedia>;
+}
+
+const plan = (photo: MediaPlan['photo'], instructions = '', attach: CompanionMedia | null = null, offered = new Map<string, CompanionMedia>()): MediaPlan => ({ photo, instructions, attach, offered });
+const kindOf = (m: CompanionMedia) => (m.type === 'VIDEO' ? 'video' : 'photo');
 
 /**
  * Photos/videos inside chat: which library items the companion may send, the
@@ -36,31 +59,60 @@ export class ChatMediaService {
     private readonly entitlements: EntitlementsService,
   ) {}
 
-  /** Library items the companion may send in this reply, or null (then the prompt doesn't mention media). */
-  async catalogFor(companionId: string, sessionId: string, userMessage: string): Promise<MediaCatalog | null> {
-    const sent = await this.prisma.message.findMany({
-      where: { sessionId, mediaId: { not: null } },
-      select: { mediaId: true, createdAt: true },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (!ASKS_FOR_MEDIA.test(userMessage)) {
-      const since = sent[0]?.createdAt;
-      const replies = await this.prisma.message.count({ where: { sessionId, role: 'COMPANION', ...(since ? { createdAt: { gt: since } } : {}) } });
-      if (replies < MIN_REPLIES_BETWEEN_MEDIA) return null;
-    }
+  async plan(c: MediaContext): Promise<MediaPlan> {
+    if (c.mood === 'CRISIS') return plan('NONE');
+    const before = c.previous ? readMediaRequest(c.previous) : null;
+    let request = readMediaRequest(c.content);
+    const first = c.sentIds.length === 0;
+    // She teased last time and they went along with it, so now it comes.
+    const teased = c.tease && first && before !== null && c.repliesSinceMedia > 0;
+    if (!request && teased && playsAlong(c.content)) request = before;
+
+    if (!request && (c.repliesSinceMedia < MIN_REPLIES_BETWEEN_MEDIA || (c.mood !== 'CASUAL' && c.mood !== 'INTIMATE'))) return plan('NONE');
+
     const items = await this.prisma.companionMedia.findMany({
-      where: { companionId, isLive: true, status: 'READY', id: { notIn: sent.map((s) => s.mediaId!) } },
+      where: { companionId: c.companionId, isLive: true, status: 'READY', id: { notIn: c.sentIds } },
       orderBy: { createdAt: 'asc' },
-      take: 50,
+      take: 200,
     });
-    if (!items.length) return null;
-    const picked = shuffle(items).slice(0, CATALOG_SIZE);
-    const byCode = new Map(picked.map((m, i) => [`m${i + 1}`, m]));
-    const list = [...byCode].map(([code, m]) => `${code}: ${m.caption || 'untitled'} (${m.type === 'VIDEO' ? 'video' : 'photo'})`).join('\n');
-    const instructions = `--- Photos and videos you can send ---
+
+    if (!request) {
+      const offer = shuffle(items.filter((m) => c.mood === 'INTIMATE' || !m.tags.some((t) => t.toLowerCase() === 'explicit'))).slice(0, OFFER_SIZE);
+      if (!offer.length) return plan('NONE');
+      const offered = new Map(offer.map((m, i) => [`m${i + 1}`, m]));
+      const list = [...offered].map(([code, m]) => `${code}: ${m.caption || 'untitled'} (${kindOf(m)})`).join('\n');
+      return plan(
+        'OFFERED',
+        `--- Photos and videos you can send ---
 ${list}
-If the user asks for a photo/video, or one fits the moment naturally, you may send ONE of these by ending your reply with its tag, e.g. [[SEND:m1]]. Write your message as if you are sending it. Never send more than one, never invent other photos, and never describe a photo you didn't send. If none fits, just reply normally.`;
-    return { byCode, instructions };
+Only if one fits this moment naturally, send it by starting your reply with its tag, e.g. [[SEND:m1]]. Most replies need none.`,
+        null,
+        offered,
+      );
+    }
+
+    if (!items.length) {
+      return plan(
+        'EMPTY',
+        `--- Photos ---
+They want to see a photo and you have none to send right now. Stay in character and dodge it playfully with something from your day. Don't promise one, and don't pretend to send one.`,
+      );
+    }
+    if (c.tease && first && !teased) {
+      return plan('TEASED', `--- Photos ---\nThey asked to see you. Tease them once before you send it: make them say please, or ask what they'd do for it. Nothing is being sent with this reply.`);
+    }
+    const wanted = request;
+    const text = `${teased ? c.previous : ''} ${c.content}`;
+    const [best] = shuffle(items)
+      .map((m) => ({ m, score: fitScore(m, wanted, text, c.mood === 'INTIMATE') }))
+      .sort((x, y) => y.score - x.score);
+    return plan(
+      'SENT',
+      `--- Photos ---
+This ${kindOf(best.m)} of you goes out with your reply: "${best.m.caption}".
+Write one short line to go with it, as if you just sent it. Don't describe it. If it isn't quite what they asked for, be playful about that.`,
+      best.m,
+    );
   }
 
   /** Per-user view for messages that carry media. */

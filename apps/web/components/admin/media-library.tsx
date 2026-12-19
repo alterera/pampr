@@ -1,21 +1,35 @@
 'use client';
 
-import { Clapperboard, Eye, EyeOff, ImagePlus, Save, Send, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react';
+import { Clapperboard, Eye, EyeOff, Save, Send, Trash2, Upload, Wand2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useApp } from '@/components/providers';
+import { Button, Empty, Notice, Segmented, Spinner } from '@/components/ui';
 import type { AdminCompanion, AdminMedia, AiSettings } from '@pampr/contracts';
 import { ModelPicker, useCatalog } from './model-picker';
 import { emptyDraft, PostFields, type PostDraft } from './posts';
-import { Card, errMsg, Field, fromLocalInput, ghost, input, primary } from './ui';
+import { Card, ChipInput, ConfirmButton, errMsg, Field, fromLocalInput, ghost, input, primary } from './ui';
 
-/** Admin → Media: a companion's photo/video library. Generate or upload → review → go live. */
-export function MediaLibrary({ companion }: { companion: AdminCompanion }) {
-  const { call } = useApp();
+/** Admin → Chat media: a companion's photo/video library. Generate or upload → review → go live. */
+type Filter = 'all' | 'caption' | 'draft' | 'live' | 'video';
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'caption', label: 'No caption' },
+  { value: 'draft', label: 'Drafts' },
+  { value: 'live', label: 'Live' },
+  { value: 'video', label: 'Videos' },
+];
+/** The tags that decide when a photo fits. "explicit" ones wait for a request or an intimate moment. */
+const LEVELS = ['everyday', 'dressed up', 'flirty', 'explicit'];
+
+export function MediaLibrary({ companion, onChanged }: { companion: AdminCompanion; onChanged: () => void }) {
+  const { call, toast } = useApp();
   const [items, setItems] = useState<AdminMedia[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // "Video" on a photo card remounts the generator in video mode with that photo as the first frame.
-  const [videoRequest, setVideoRequest] = useState<{ id: string; n: number } | null>(null);
-  const generatorRef = useRef<HTMLDivElement>(null);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [goingLive, setGoingLive] = useState(false);
+  // Open while making something. "Animate" on a photo opens it in video mode with that photo as the first frame.
+  const [maker, setMaker] = useState<{ source: string | null; n: number } | null>(null);
+  const makerRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(
     () =>
@@ -29,8 +43,7 @@ export function MediaLibrary({ companion }: { companion: AdminCompanion }) {
   }, [load]);
 
   // Running video jobs: ask the server to check on them every 5 s.
-  const generating = items?.filter((m) => m.status === 'GENERATING').map((m) => m.id) ?? [];
-  const generatingKey = generating.join(',');
+  const generatingKey = (items?.filter((m) => m.status === 'GENERATING').map((m) => m.id) ?? []).join(',');
   useEffect(() => {
     if (!generatingKey) return;
     const t = setInterval(async () => {
@@ -46,64 +59,92 @@ export function MediaLibrary({ companion }: { companion: AdminCompanion }) {
     return () => clearInterval(t);
   }, [call, generatingKey]);
 
-  const upsert = (m: AdminMedia | AdminMedia[]) => {
-    const list = Array.isArray(m) ? m : [m];
-    setItems((xs) => {
-      const rest = (xs ?? []).filter((x) => !list.some((n) => n.id === x.id));
-      return [...list, ...rest];
-    });
+  const add = (m: AdminMedia | AdminMedia[]) => setItems((xs) => [...(Array.isArray(m) ? m : [m]), ...(xs ?? [])]);
+  const change = (m: AdminMedia) => {
+    const wasLive = items?.find((x) => x.id === m.id)?.isLive;
+    setItems((xs) => xs?.map((x) => (x.id === m.id ? m : x)) ?? xs);
+    if (wasLive !== m.isLive) onChanged();
   };
 
-  const readyImages = (items ?? []).filter((m) => m.type === 'IMAGE' && m.status === 'READY');
-  const live = (items ?? []).filter((m) => m.isLive).length;
+  const all = items ?? [];
+  const is: Record<Filter, (m: AdminMedia) => boolean> = {
+    all: () => true,
+    caption: (m) => m.status === 'READY' && !m.caption.trim(),
+    draft: (m) => !m.isLive,
+    live: (m) => m.isLive,
+    video: (m) => m.type === 'VIDEO',
+  };
+  const shown = all.filter(is[filter]);
+  const ready = all.filter((m) => m.status === 'READY' && !m.isLive && m.caption.trim());
+
+  async function allLive() {
+    setGoingLive(true);
+    let done = 0;
+    try {
+      for (const m of ready) {
+        const next = await call<AdminMedia>(`/admin/media/${m.id}`, { method: 'PATCH', body: { isLive: true } });
+        setItems((xs) => xs?.map((x) => (x.id === next.id ? next : x)) ?? xs);
+        done++;
+      }
+      toast(`${done} live. ${companion.name} can send them now.`);
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setGoingLive(false);
+      if (done) onChanged();
+    }
+  }
+
+  function openMaker(source: string | null) {
+    setMaker((m) => ({ source, n: (m?.n ?? 0) + 1 }));
+    requestAnimationFrame(() => makerRef.current?.scrollIntoView({ block: 'start' }));
+  }
 
   return (
     <div className="flex flex-col gap-6">
-      {!companion.referenceSheetUrl && (
-        <p className="rounded-2xl border border-warn/30 bg-warn/15 p-4 text-sm text-warn">
-          Tip: upload a <b>reference sheet</b> for {companion.name} (Companions tab → photos) so generated photos keep the same face. Until then the profile photo is used.
-        </p>
+      {items && !all.some((m) => m.isLive) && (
+        <Notice tone="warn">
+          {companion.name} has nothing to send yet, so asking for a photo gets a playful excuse. Add some, say what each one shows, then make them live.
+        </Notice>
       )}
-      <div ref={generatorRef}>
-        <Generator key={videoRequest?.n ?? 0} companion={companion} readyImages={readyImages} initialSource={videoRequest?.id ?? null} onCreated={upsert} />
-      </div>
-      <Card
-        title={`${companion.name}: library`}
-        action={
-          items && (
-            <span className="text-xs text-muted">
-              {items.length} items · {live} live
-            </span>
-          )
-        }
-      >
-        <UploadRow companionId={companion.id} onCreated={upsert} />
-        {error && <p className="mt-3 text-sm text-bad">{error}</p>}
-        {!items ? (
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {Array.from({ length: 3 }, (_, i) => (
-              <div key={i} className="aspect-[4/5] wait" />
-            ))}
-          </div>
-        ) : items.length === 0 ? (
-          <p className="mt-4 rounded-2xl bg-card p-6 text-center text-sm text-muted">No media yet. Generate or upload the first photo above.</p>
-        ) : (
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {items.map((m) => (
-              <MediaCard
-                key={m.id}
-                item={m}
-                onChange={upsert}
-                onRemoved={(id) => setItems((xs) => xs?.filter((x) => x.id !== id) ?? xs)}
-                onMakeVideo={() => {
-                  setVideoRequest((r) => ({ id: m.id, n: (r?.n ?? 0) + 1 }));
-                  generatorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }}
-              />
-            ))}
-          </div>
+      <UploadArea companionId={companion.id} onCreated={add} onGenerate={() => (maker ? setMaker(null) : openMaker(null))} generating={!!maker} />
+      {maker && (
+        <div ref={makerRef} className="scroll-mt-20">
+          <Generator key={maker.n} companion={companion} readyImages={all.filter((m) => m.type === 'IMAGE' && m.status === 'READY')} initialSource={maker.source} onCreated={add} />
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented label="Show" value={filter} options={FILTERS.map((f) => ({ ...f, label: `${f.label} ${all.filter(is[f.value]).length}` }))} onChange={setFilter} />
+        {ready.length > 0 && (
+          <Button busy={goingLive} onClick={() => void allLive()}>
+            Make {ready.length === 1 ? 'the captioned one' : `all ${ready.length} captioned`} live
+          </Button>
         )}
-      </Card>
+      </div>
+      {error && <Notice>{error}</Notice>}
+      {!items && !error && (
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="wait aspect-[4/5]" />
+          ))}
+        </div>
+      )}
+      {items && shown.length === 0 && <Empty title={all.length ? 'None of those' : 'No photos yet'}>{all.length ? 'Try another filter.' : 'Drop a few above. About twenty is a good start.'}</Empty>}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+        {shown.map((m) => (
+          <MediaCard
+            key={m.id}
+            item={m}
+            onChange={change}
+            onRemoved={(id) => {
+              setItems((xs) => xs?.filter((x) => x.id !== id) ?? xs);
+              if (m.isLive) onChanged();
+            }}
+            onMakeVideo={() => openMaker(m.id)}
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -172,7 +213,7 @@ function Generator({
           body: { prompt, n, ...(model ? { model } : {}), ...(size ? { size } : {}), ...(caption ? { caption } : {}) },
         });
         onCreated(created);
-        setMsg(`${created.length} photo${created.length === 1 ? '' : 's'} added as drafts. Review below, then make them live.`);
+        setMsg(`${created.length} photo${created.length === 1 ? '' : 's'} added below as drafts.`);
       } else {
         const created = await call<AdminMedia>(`/admin/companions/${companion.id}/media/generate-video`, {
           body: { sourceMediaId: sourceId, prompt, duration, ...(model ? { model } : {}), ...(resolution ? { resolution } : {}), ...(caption ? { caption } : {}) },
@@ -190,25 +231,20 @@ function Generator({
   const source = readyImages.find((m) => m.id === sourceId);
 
   return (
-    <Card title="Generate with NanoGPT">
+    <Card title="Generate with AI" hint={companion.referenceSheetUrl ? undefined : `Upload a reference sheet for ${companion.name} (Companions, Photos) so the face stays the same. Until then the profile photo is used.`}>
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <div role="tablist" className="flex w-fit gap-1 rounded-full border border-rule bg-card p-1">
-          {(['image', 'video'] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              role="tab"
-              aria-selected={mode === m}
-              onClick={() => {
-                setMode(m);
-                setModel('');
-              }}
-              className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition ${mode === m ? 'bg-white text-ink' : 'text-fg hover:text-white'}`}
-            >
-              {m === 'image' ? <ImagePlus className="size-4" /> : <Clapperboard className="size-4" />} {m === 'image' ? 'Photos' : 'Video'}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="What to make"
+          value={mode}
+          options={[
+            { value: 'image', label: 'Photos' },
+            { value: 'video', label: 'Video' },
+          ]}
+          onChange={(m) => {
+            setMode(m);
+            setModel('');
+          }}
+        />
 
         {mode === 'video' && (
           <Field label="First frame" hint="Pick a ready photo from the library. The video animates it.">
@@ -295,7 +331,7 @@ function Generator({
 
         <div className="flex flex-wrap items-center gap-3">
           <button className={primary} disabled={busy || (mode === 'video' && !sourceId)}>
-            {busy ? <span className="size-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <Wand2 className="size-4" />}
+            {busy ? <Spinner className="size-4" /> : <Wand2 className="size-4" />}
             {busy ? (mode === 'image' ? 'Generating… (up to a minute)' : 'Starting…') : mode === 'image' ? 'Generate photos' : 'Generate video'}
           </button>
           {msg && <span className="text-sm text-fg">{msg}</span>}
@@ -307,57 +343,79 @@ function Generator({
 
 // ---------- Upload ----------
 
-function UploadRow({ companionId, onCreated }: { companionId: string; onCreated: (m: AdminMedia) => void }) {
-  const { call } = useApp();
-  const [file, setFile] = useState<File | null>(null);
-  const [poster, setPoster] = useState<File | null>(null);
-  const [caption, setCaption] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const isVideo = file?.type.startsWith('video/');
+const ACCEPT = 'image/*,video/mp4,video/webm,video/quicktime';
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!file) return;
-    setBusy(true);
-    setMsg(null);
-    const form = new FormData();
-    form.append('file', file);
-    if (isVideo && poster) form.append('poster', poster);
-    form.append('caption', caption);
-    try {
-      onCreated(await call<AdminMedia>(`/admin/companions/${companionId}/media`, { form }));
-      setFile(null);
-      setPoster(null);
-      setCaption('');
-      setMsg('Uploaded as a draft.');
-    } catch (err) {
-      setMsg(errMsg(err));
-    } finally {
-      setBusy(false);
+/** Drop a whole batch. Each file becomes a draft; captions come after, next to the picture. */
+function UploadArea({ companionId, onCreated, onGenerate, generating }: { companionId: string; onCreated: (m: AdminMedia) => void; onGenerate: () => void; generating: boolean }) {
+  const { call, toast } = useApp();
+  const [over, setOver] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [failed, setFailed] = useState<string[]>([]);
+
+  async function upload(list: FileList | null) {
+    const files = [...(list ?? [])];
+    if (!files.length || progress) return;
+    setFailed([]);
+    let ok = 0;
+    for (const [i, file] of files.entries()) {
+      setProgress({ done: i, total: files.length });
+      const form = new FormData();
+      form.append('file', file);
+      form.append('caption', '');
+      try {
+        onCreated(await call<AdminMedia>(`/admin/companions/${companionId}/media`, { form }));
+        ok++;
+      } catch (e) {
+        setFailed((f) => [...f, `${file.name}: ${errMsg(e)}`]);
+      }
     }
+    setProgress(null);
+    if (ok) toast(`${ok} uploaded. Say what ${ok === 1 ? 'it shows' : 'they show'} next.`);
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 rounded-2xl border border-dashed border-rule bg-card p-4 sm:flex-row sm:items-end">
-      <Field label="Upload photo or video" hint="JPEG/PNG/WebP, or MP4/WebM up to 50 MB">
-        <input type="file" accept="image/*,video/mp4,video/webm,video/quicktime" className="text-sm text-fg file:mr-3 file:rounded-full file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-white" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-      </Field>
-      {isVideo && (
-        <Field label="Poster (optional)" hint="Shown blurred while locked">
-          <input type="file" accept="image/*" className="text-sm text-fg file:mr-3 file:rounded-full file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-white" onChange={(e) => setPoster(e.target.files?.[0] ?? null)} />
-        </Field>
-      )}
-      <div className="flex-1">
-        <Field label="Caption">
-          <input className={input} maxLength={300} value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="What it shows" />
-        </Field>
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        void upload(e.dataTransfer.files);
+      }}
+      className={`flex flex-col items-center gap-4 rounded-[1.75rem] border border-dashed p-6 text-center transition-colors sm:p-8 ${over ? 'border-fg bg-card' : 'border-rule'}`}
+    >
+      <p className="title-sm">{progress ? `Uploading ${progress.done + 1} of ${progress.total}` : 'Drop photos and videos here'}</p>
+      <p className="text-[0.9375rem]">JPEG, PNG or WebP up to 15 MB. MP4, WebM or MOV up to 50 MB.</p>
+      <div className="flex flex-wrap justify-center gap-2">
+        <label className={`${primary} focus-within:outline-3 focus-within:outline-offset-3 focus-within:outline-fg ${progress ? 'pointer-events-none opacity-45' : ''}`}>
+          <Upload className="size-4" aria-hidden /> Choose files
+          <input
+            type="file"
+            multiple
+            accept={ACCEPT}
+            disabled={!!progress}
+            className="sr-only"
+            onChange={(e) => {
+              void upload(e.target.files);
+              e.target.value = '';
+            }}
+          />
+        </label>
+        <button type="button" className={ghost} aria-expanded={generating} onClick={onGenerate}>
+          <Wand2 className="size-4" aria-hidden /> {generating ? 'Close the generator' : 'Generate with AI'}
+        </button>
       </div>
-      <button className={ghost} disabled={!file || busy}>
-        <Upload className="size-4" /> {busy ? 'Uploading…' : 'Upload'}
-      </button>
-      {msg && <span className="text-sm text-fg">{msg}</span>}
-    </form>
+      {failed.length > 0 && (
+        <ul role="alert" className="text-left text-sm text-bad">
+          {failed.map((f) => (
+            <li key={f}>{f}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -366,11 +424,11 @@ function UploadRow({ companionId, onCreated }: { companionId: string; onCreated:
 function MediaCard({ item, onChange, onRemoved, onMakeVideo }: { item: AdminMedia; onChange: (m: AdminMedia) => void; onRemoved: (id: string) => void; onMakeVideo: () => void }) {
   const { call } = useApp();
   const [caption, setCaption] = useState(item.caption);
-  const [tags, setTags] = useState(item.tags.join(', '));
+  const [tags, setTags] = useState(item.tags);
   const [draft, setDraft] = useState<PostDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const dirty = caption !== item.caption || tags !== item.tags.join(', ');
+  const dirty = caption !== item.caption || tags.join() !== item.tags.join();
 
   async function patch(body: Record<string, unknown>) {
     setBusy(true);
@@ -385,7 +443,6 @@ function MediaCard({ item, onChange, onRemoved, onMakeVideo }: { item: AdminMedi
   }
 
   async function remove() {
-    if (!window.confirm(item.unlockCount ? 'People have opened this. It will be taken offline, and they can still see it.' : 'Delete this item for good?')) return;
     setBusy(true);
     try {
       const r = await call<{ deleted: boolean; archived: boolean }>(`/admin/media/${item.id}`, { method: 'DELETE' });
@@ -415,89 +472,90 @@ function MediaCard({ item, onChange, onRemoved, onMakeVideo }: { item: AdminMedi
     }
   }
 
-  const tagList = () => tags.split(',').map((t) => t.trim()).filter(Boolean);
-  const badge =
-    item.status === 'GENERATING'
-      ? { text: 'Generating…', tone: 'bg-white text-ink' }
-      : item.status === 'FAILED'
-        ? { text: 'Failed', tone: 'bg-bad text-ink' }
-        : item.isLive
-          ? { text: 'Live', tone: 'bg-ok text-ink' }
-          : { text: 'Draft', tone: 'bg-ink text-fg' };
+  const state = item.status === 'GENERATING' ? 'Making it…' : item.status === 'FAILED' ? 'Failed' : item.isLive ? 'Live' : 'Draft';
+  const ready = item.status === 'READY';
+  const extra = tags.filter((t) => !LEVELS.includes(t));
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-2xl border border-rule bg-card">
-      <div className="relative aspect-[4/5] bg-card">
-        {item.status === 'READY' && item.mediaUrl ? (
+    <article className="flex flex-col overflow-hidden rounded-[1.75rem] border border-rule bg-card">
+      <div className="relative aspect-[4/5] bg-ink-2">
+        {ready && item.mediaUrl ? (
           item.type === 'VIDEO' ? (
             <video src={item.mediaUrl} poster={item.previewUrl ?? undefined} controls muted playsInline className="size-full object-cover" />
           ) : (
-            <a href={item.mediaUrl} target="_blank" rel="noreferrer">
-              <img src={item.mediaUrl} alt={item.caption} className="size-full object-cover" />
+            <a href={item.mediaUrl} target="_blank" rel="noreferrer" aria-label="Open full size">
+              <img src={item.mediaUrl} alt={item.caption} loading="lazy" className="size-full object-cover" />
             </a>
           )
-        ) : item.previewUrl ? (
-          <img src={item.previewUrl} alt="" className="size-full object-cover opacity-60" />
-        ) : null}
-        {item.status === 'GENERATING' && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className="size-8 animate-spin rounded-full border-2 border-white border-t-transparent" />
-          </div>
+        ) : (
+          item.previewUrl && <img src={item.previewUrl} alt="" className="size-full object-cover opacity-60" />
         )}
-        <span className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-xs font-semibold ${badge.tone}`}>{badge.text}</span>
-        <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white">
-          {item.type === 'VIDEO' ? <Clapperboard className="size-3" /> : <ImagePlus className="size-3" />}
-          {item.source === 'GENERATED' ? <Sparkles className="size-3" /> : null}
-        </span>
+        {item.status === 'GENERATING' && <Spinner className="absolute inset-0 m-auto size-8" />}
+        <span className={`absolute left-3 top-3 rounded-full px-3 py-1 text-[0.8125rem] font-medium ${item.isLive ? 'bg-ok text-ink' : item.status === 'FAILED' ? 'bg-bad text-ink' : 'bg-ink/80 text-fg'}`}>{state}</span>
       </div>
 
-      <div className="flex flex-col gap-2 p-3">
-        {item.status === 'FAILED' && <p className="text-xs text-bad">{item.error}</p>}
-        <input className={`${input} py-1.5`} value={caption} maxLength={300} onChange={(e) => setCaption(e.target.value)} placeholder="Caption (required to go live)" />
-        <input className={`${input} py-1.5`} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="tags, comma, separated" />
-        <p className="text-xs text-muted">
-          {item.sentCount} sent · {item.unlockCount} opened{item.model ? ` · ${item.model}` : ''}
-        </p>
-        {item.prompt && <p className="line-clamp-2 text-xs text-muted" title={item.prompt}>“{item.prompt}”</p>}
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-1 flex-col gap-3 p-4">
+        {item.status === 'FAILED' && <p className="text-sm text-bad">{item.error}</p>}
+        <textarea className={input} rows={2} maxLength={300} value={caption} onChange={(e) => setCaption(e.target.value)} aria-label="What it shows" placeholder="What it shows, e.g. mirror selfie in a red saree" />
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="When it fits">
+          {LEVELS.map((t) => {
+            const on = tags.includes(t);
+            return (
+              <button key={t} type="button" aria-pressed={on} onClick={() => setTags(on ? tags.filter((x) => x !== t) : [...tags, t])} className={`min-h-9 cursor-pointer rounded-full px-3 text-sm transition-colors ${on ? 'bg-white text-ink' : 'border border-rule text-fg hover:bg-card'}`}>
+                {t}
+              </button>
+            );
+          })}
+        </div>
+        <details open={extra.length > 0}>
+          <summary className="cursor-pointer text-sm">More tags</summary>
+          <div className="mt-2">
+            <ChipInput label="Words people might ask for" value={extra} onChange={(v) => setTags([...tags.filter((t) => LEVELS.includes(t)), ...v])} placeholder="saree, gym, beach" />
+          </div>
+        </details>
+        {(item.sentCount > 0 || item.unlockCount > 0) && (
+          <p className="text-sm">
+            Sent {item.sentCount} times, opened by {item.unlockCount}
+          </p>
+        )}
+        {msg && <p role="status" className="text-sm text-fg">{msg}</p>}
+
+        <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
+          {ready && (
+            <button type="button" className={item.isLive ? ghost : primary} disabled={busy || (!item.isLive && !caption.trim())} onClick={() => void patch({ isLive: !item.isLive, ...(dirty ? { caption, tags } : {}) })}>
+              {item.isLive ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />} {item.isLive ? 'Take offline' : 'Make live'}
+            </button>
+          )}
           {dirty && (
-            <button className={`${primary} px-3 py-1.5 text-xs`} disabled={busy} onClick={() => patch({ caption, tags: tagList() })}>
-              <Save className="size-3.5" /> Save
+            <button type="button" className={ghost} disabled={busy} onClick={() => void patch({ caption, tags })}>
+              <Save className="size-4" aria-hidden /> Save
             </button>
           )}
-          {item.status === 'READY' && (
-            <button
-              className={`${ghost} px-3 py-1.5 text-xs`}
-              disabled={busy}
-              onClick={() => patch({ isLive: !item.isLive, ...(dirty ? { caption, tags: tagList() } : {}) })}
-            >
-              {item.isLive ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />} {item.isLive ? 'Take offline' : 'Make live'}
-            </button>
-          )}
-          {item.type === 'IMAGE' && item.status === 'READY' && (
-            <button className={`${ghost} px-3 py-1.5 text-xs`} onClick={onMakeVideo} title="Animate this photo">
-              <Clapperboard className="size-3.5" /> Video
-            </button>
-          )}
-          {item.status === 'READY' && (
-            <button className={`${ghost} px-3 py-1.5 text-xs`} aria-expanded={!!draft} onClick={() => setDraft((d) => (d ? null : emptyDraft))}>
-              <Send className="size-3.5" /> Post
-            </button>
-          )}
-          <button className="icon-btn ml-auto text-muted" disabled={busy} onClick={remove} aria-label="Delete">
-            <Trash2 className="size-4" />
-          </button>
+          <span className="ml-auto flex">
+            {item.type === 'IMAGE' && ready && (
+              <button type="button" className="icon-btn" onClick={onMakeVideo} aria-label="Animate this photo" title="Animate this photo">
+                <Clapperboard className="size-5" />
+              </button>
+            )}
+            {ready && (
+              <button type="button" className="icon-btn" aria-expanded={!!draft} onClick={() => setDraft((d) => (d ? null : emptyDraft))} aria-label="Post it to the feed" title="Post it to the feed">
+                <Send className="size-5" />
+              </button>
+            )}
+            <ConfirmButton label="Delete" disabled={busy} ask={item.unlockCount ? 'People who opened it keep it.' : undefined} confirm="Delete" onConfirm={() => void remove()}>
+              <Trash2 className="size-5" />
+            </ConfirmButton>
+          </span>
         </div>
         {draft && (
-          <form onSubmit={post} className="flex flex-col gap-3 border-t border-rule pt-3">
+          <form onSubmit={post} className="flex flex-col gap-3 border-t border-rule pt-4">
             <PostFields draft={draft} onChange={setDraft} />
             <button className={primary} disabled={busy}>
               {draft.publishAt ? 'Schedule' : 'Post now'}
             </button>
           </form>
         )}
-        {msg && <p className="text-sm text-fg">{msg}</p>}
       </div>
-    </div>
+    </article>
   );
 }
