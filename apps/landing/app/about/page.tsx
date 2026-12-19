@@ -22,8 +22,8 @@ export default function AboutPage() {
       <PageIntro title="We think you’ve earned some pampering">
         <p>You look after work, family, friends and a phone that never stops. Pampr is the part of the day that looks after you.</p>
       </PageIntro>
-      <div className="shell">
-        <MediaFrame slot="about" sizes="(min-width: 1216px) 1152px, 92vw" priority className="aspect-[4/3] rounded-[2rem] sm:aspect-[21/9]" />
+      <div>
+        <MediaFrame slot="about" sizes="100vw" priority className="blade-in aspect-[4/3] [clip-path:polygon(0_8%,100%_0,100%_100%,0_100%)] sm:aspect-[21/9] sm:[clip-path:polygon(0_16%,100%_0,100%_100%,0_100%)]" />
       </div>
       <section aria-labelledby="story-title" className="shell section-y grid gap-8 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
         <h2 id="story-title" className="title-lg reveal">
@@ -34,18 +34,20 @@ export default function AboutPage() {
           <p>Come to unwind. Come to flirt. Come for a fantasy you’ve never said out loud. Nobody here will raise an eyebrow.</p>
         </div>
       </section>
-      <section aria-labelledby="beliefs-title" className="shell pb-20 sm:pb-28">
+      <section aria-labelledby="beliefs-title" className="tone-light section-y">
+        <div className="shell">
         <h2 id="beliefs-title" className="title-lg reveal">
           What we believe
         </h2>
-        <ul className="mt-12 grid gap-x-14 gap-y-12 sm:grid-cols-2">
+        <ul className="mt-14 grid gap-x-12 gap-y-12 sm:grid-cols-2">
           {BELIEFS.map((b) => (
-            <li key={b.title} className="reveal border-t border-champagne/40 pt-6">
-              <h3 className="font-display text-2xl leading-snug text-cream sm:text-3xl">{b.title}</h3>
+            <li key={b.title} className="border-t-2 border-fg pt-6">
+              <h3 className="title-sm">{b.title}</h3>
               <p className="mt-3 text-lg leading-relaxed">{b.text}</p>
             </li>
           ))}
         </ul>
+        </div>
       </section>
       <Closing />
     </>

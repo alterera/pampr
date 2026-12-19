@@ -32,23 +32,23 @@ const GROUPS = [
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-blush/10 bg-wine-950">
+    <footer className="tone-dark border-t border-rule">
       <div className="shell grid gap-12 py-14 sm:py-16 lg:grid-cols-[1.4fr_2fr]">
         <div className="flex flex-col items-start gap-3">
           <Logo />
-          <p className="max-w-xs leading-relaxed text-dusk">AI companions who make tonight about you. For adults 18 and over.</p>
-          <a href={`mailto:${SUPPORT_EMAIL}`} className="inline-flex min-h-11 items-center text-blush underline decoration-blush/40 underline-offset-4 hover:text-cream">
+          <p className="max-w-xs leading-relaxed ">AI companions who make tonight about you. For adults 18 and over.</p>
+          <a href={`mailto:${SUPPORT_EMAIL}`} className="inline-link inline-flex min-h-11 items-center">
             {SUPPORT_EMAIL}
           </a>
         </div>
         <nav aria-label="Footer" className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3">
           {GROUPS.map((g) => (
             <div key={g.title}>
-              <h2 className="text-sm font-semibold text-champagne">{g.title}</h2>
+              <h2 className="font-bold text-fg">{g.title}</h2>
               <ul className="mt-2">
                 {g.links.map((l) => (
                   <li key={l.href}>
-                    <Link href={l.href} className="inline-flex min-h-11 items-center text-blush transition-colors hover:text-cream">
+                    <Link href={l.href} className="inline-flex min-h-11 items-center transition-colors hover:text-fg">
                       {l.label}
                     </Link>
                   </li>
@@ -58,8 +58,8 @@ export function SiteFooter() {
           ))}
         </nav>
       </div>
-      <div className="border-t border-blush/10">
-        <p className="shell py-6 text-sm leading-relaxed text-dusk">© {COPYRIGHT_YEAR} Pampr. Every companion is a fictional AI character and is written as an adult.</p>
+      <div className="border-t border-rule">
+        <p className="shell py-6 text-sm leading-relaxed ">© {COPYRIGHT_YEAR} Pampr. Every companion is a fictional AI character and is written as an adult.</p>
       </div>
     </footer>
   );

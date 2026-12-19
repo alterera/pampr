@@ -22,26 +22,26 @@ export default function ContactPage() {
       <PageIntro title="Tell us what you need">
         <p>
           Write to{' '}
-          <a href={mail('Help')} className="text-cream underline decoration-champagne/60 underline-offset-4 hover:decoration-champagne">
+          <a href={mail('Help')} className="inline-link">
             {SUPPORT_EMAIL}
           </a>{' '}
           from the email on your account, so we can find you quickly.
         </p>
       </PageIntro>
       <div className="shell pb-24 sm:pb-32">
-        <ul className="grid gap-5 lg:grid-cols-3">
+        <ul className="grid border-l border-t border-rule lg:grid-cols-3">
           {TOPICS.map((t) => (
-            <li key={t.title}>
-              <a href={mail(t.subject)} className="flex h-full flex-col rounded-[2rem] border border-blush/15 bg-wine-900/70 p-7 transition-colors hover:border-champagne/60 hover:bg-wine-800 sm:p-8">
-                <h2 className="font-display text-2xl text-cream">{t.title}</h2>
+            <li key={t.title} className="border-b border-r border-rule">
+              <a href={mail(t.subject)} className="flex h-full flex-col p-7 transition-colors duration-200 hover:bg-red hover:text-white sm:p-10">
+                <h2 className="title-sm">{t.title}</h2>
                 <p className="mb-8 mt-3 leading-relaxed">{t.text}</p>
-                <span className="mt-auto font-semibold text-champagne">Email us</span>
+                <span className="mt-auto font-bold text-fg underline decoration-2 underline-offset-4">Email us</span>
               </a>
             </li>
           ))}
         </ul>
 
-        <section aria-labelledby="grievance-title" className="mt-20 grid gap-8 border-t border-blush/15 pt-14 sm:mt-28 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
+        <section aria-labelledby="grievance-title" className="mt-20 grid gap-8 border-t border-rule pt-14 sm:mt-28 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
           <h2 id="grievance-title" className="title-lg">
             Grievances
           </h2>
@@ -51,24 +51,24 @@ export default function ContactPage() {
             </p>
             <dl className="mt-8 grid gap-6 sm:grid-cols-2">
               <div>
-                <dt className="text-dusk">Grievance Officer</dt>
-                <dd className="mt-1 text-lg text-cream">To be announced</dd>
+                <dt>Grievance Officer</dt>
+                <dd className="mt-1 text-lg text-fg">To be announced</dd>
               </div>
               <div>
-                <dt className="text-dusk">Email</dt>
-                <dd className="text-lg text-cream">
-                  <a href={mail('Grievance')} className="inline-flex min-h-11 items-center underline decoration-champagne/60 underline-offset-4">
+                <dt>Email</dt>
+                <dd className="text-lg text-fg">
+                  <a href={mail('Grievance')} className="inline-flex min-h-11 items-center inline-link">
                     {SUPPORT_EMAIL}
                   </a>
                 </dd>
               </div>
               <div>
-                <dt className="text-dusk">Business</dt>
-                <dd className="mt-1 text-lg text-cream">{BUSINESS_NAME}</dd>
+                <dt>Business</dt>
+                <dd className="mt-1 text-lg text-fg">{BUSINESS_NAME}</dd>
               </div>
               <div>
-                <dt className="text-dusk">Address</dt>
-                <dd className="mt-1 text-lg text-cream">{BUSINESS_ADDRESS}</dd>
+                <dt>Address</dt>
+                <dd className="mt-1 text-lg text-fg">{BUSINESS_ADDRESS}</dd>
               </div>
             </dl>
           </div>

@@ -3,24 +3,22 @@ import type { ReactNode } from 'react';
 
 export function Logo() {
   return (
-    <Link href="/" className="inline-flex min-h-11 items-center font-display text-[1.75rem] font-medium italic leading-none tracking-tight text-cream">
+    <Link href="/" className="display inline-flex min-h-11 items-center text-[1.9rem] !leading-none">
       pampr
     </Link>
   );
 }
 
 const BUTTON = {
-  solid: 'bg-rose-hot text-white shadow-[0_12px_40px_-12px_rgb(216_31_79/0.7)] hover:bg-[#c01743]',
-  line: 'border border-blush/30 text-cream hover:border-blush/60 hover:bg-blush/10',
+  solid: 'bg-red text-white [--fill:var(--color-white)] hover:text-ink',
+  line: 'border-2 border-fg text-fg [--fill:var(--fg)] hover:text-surface',
+  white: 'bg-white text-ink [--fill:var(--color-ink)] hover:text-white',
 };
 
 /** A link that looks like a button. Pass an absolute URL for the app, or a path / #anchor for this site. */
 export function ButtonLink({ href, variant = 'solid', className = '', children }: { href: string; variant?: keyof typeof BUTTON; className?: string; children: ReactNode }) {
   return (
-    <a
-      href={href}
-      className={`inline-flex min-h-12 items-center justify-center rounded-full px-7 text-base font-semibold transition-[background-color,border-color,scale] duration-200 active:scale-[0.98] ${BUTTON[variant]} ${className}`}
-    >
+    <a href={href} className={`fill-hover inline-flex min-h-13 items-center justify-center px-7 text-base font-bold ${BUTTON[variant]} ${className}`}>
       {children}
     </a>
   );

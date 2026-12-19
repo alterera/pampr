@@ -1,40 +1,53 @@
 @import "tailwindcss";
 
 @theme {
-  --color-wine-950: #14060b;
-  --color-wine-900: #1f0a12;
-  --color-wine-800: #32101d;
-  --color-wine-700: #4a182a;
-  --color-cream: #fcefe7;
-  --color-blush: #f3cfc8;
-  --color-dusk: #d0aba9;
-  --color-champagne: #ecd0a4;
-  --color-rose-hot: #d81f4f;
-
-  --ease-silk: cubic-bezier(0.22, 1, 0.36, 1);
+  --color-ink: #0c090a;
+  --color-ink-2: #181314;
+  --color-bone: #f4f1f0;
+  --color-red: #e00a30;
+  --ease-cut: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Text and rule colours follow the section's tone (.tone-*), so components never pick them by hand. */
 @theme inline {
-  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-bodoni), "Bodoni 72", "Didot", serif;
-}
-
-/* Registered so the mood picker's glow can fade from one colour to the next. */
-@property --glow {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #b5622f;
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --color-surface: var(--surface);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
 }
 
 @layer base {
+  :root,
+  .tone-dark {
+    --surface: var(--color-ink);
+    --fg: #ffffff;
+    --muted: #c5bbbd;
+    --rule: rgb(255 255 255 / 0.18);
+  }
+  .tone-light {
+    --surface: var(--color-bone);
+    --fg: var(--color-ink);
+    --muted: #574c4e;
+    --rule: rgb(12 9 10 / 0.18);
+  }
+  .tone-red {
+    --surface: var(--color-red);
+    --fg: #ffffff;
+    --muted: #ffffff;
+    --rule: rgb(255 255 255 / 0.4);
+  }
+  .tone-dark,
+  .tone-light,
+  .tone-red {
+    background-color: var(--surface);
+    color: var(--muted);
+  }
   html {
     @apply font-sans;
-    scroll-padding-top: 6rem;
-    background: var(--color-wine-950);
+    background: var(--color-ink);
   }
-  /* Dusk at the top of the page, midnight at the bottom. */
   body {
-    background: linear-gradient(to bottom, #421527 0, #2a0d19 60rem, var(--color-wine-900) 50%, var(--color-wine-950) 100%);
     overflow-x: clip;
   }
   h1,
@@ -42,19 +55,15 @@
   h3 {
     text-wrap: balance;
   }
-  /* Bodoni's large cut has hairlines that vanish on dark screens; a smaller optical size keeps them. */
-  .font-display {
-    font-variation-settings: "opsz" 26;
-  }
   p {
     text-wrap: pretty;
   }
   ::selection {
-    background: var(--color-rose-hot);
+    background: var(--color-red);
     color: white;
   }
   :focus-visible {
-    outline: 2px solid var(--color-champagne);
+    outline: 3px solid var(--fg);
     outline-offset: 3px;
   }
   summary::-webkit-details-marker {
@@ -64,7 +73,7 @@
 
 @utility shell {
   width: 100%;
-  max-width: 76rem;
+  max-width: 82rem;
   margin-inline: auto;
   padding-inline: 1.25rem;
   @variant sm {
@@ -73,27 +82,70 @@
 }
 
 @utility section-y {
-  padding-block: 4.5rem;
+  padding-block: 5rem;
   @variant sm {
-    padding-block: 6rem;
+    padding-block: 6.5rem;
   }
   @variant lg {
-    padding-block: 7rem;
+    padding-block: 8rem;
   }
+}
+
+/* The display voice: Archivo, narrow and heavy. Set the size next to it. */
+@utility display {
+  font-weight: 780;
+  font-variation-settings: "wdth" 72;
+  letter-spacing: -0.02em;
+  word-spacing: 0.07em;
+  line-height: 0.94;
+  color: var(--fg);
+}
+
+/* The quiet display voice: Archivo at its natural width, light. Set the size next to it. */
+@utility display-light {
+  font-weight: 340;
+  font-variation-settings: "wdth" 100;
+  letter-spacing: -0.03em;
+  word-spacing: 0.06em;
+  line-height: 1.12;
+  color: var(--fg);
 }
 
 @utility title-lg {
-  font-family: var(--font-display);
-  font-variation-settings: "opsz" 26;
-  font-size: clamp(2.25rem, 1.5rem + 3.2vw, 4rem);
-  line-height: 1.08;
-  letter-spacing: -0.015em;
-  color: var(--color-cream);
+  @apply display;
+  font-size: clamp(2.75rem, 1.6rem + 4.6vw, 5.5rem);
 }
 
-@utility arch {
-  /* Vertical radius = half the width of a 4:5.4 portrait, so the top is a true half circle. */
-  border-radius: 50% 50% 1.5rem 1.5rem / 37% 37% 1.5rem 1.5rem;
+@utility title-sm {
+  @apply display;
+  font-size: clamp(1.75rem, 1.5rem + 0.9vw, 2.25rem);
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+/* Text link inside copy. */
+@utility inline-link {
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--color-red);
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* A colour slides across the button from the left. Set --fill and the hover text colour. */
+@utility fill-hover {
+  background-image: linear-gradient(var(--fill), var(--fill));
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  transition:
+    background-size 350ms var(--ease-cut),
+    color 200ms;
+  &:hover {
+    background-size: 100% 100%;
+  }
 }
 
 @utility no-scrollbar {
@@ -103,49 +155,101 @@
   }
 }
 
+/* Flowers (flower.tsx). Each ring of petals carries its own --open, so the bloom unfolds from the outside in. */
+@property --open {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+.ring {
+  --open: 0;
+  transition: --open 1.5s var(--ease-cut);
+}
+.bloom .ring {
+  --open: 1;
+}
+/* A bud shows only its outer petals. */
+.ring + .ring {
+  opacity: min(1, var(--open) * 5);
+}
+@media (hover: hover) {
+  button:hover > * .bud .ring {
+    --open: 0.16;
+  }
+}
+.petal {
+  transform: rotate(calc(var(--a) * (0.1 + 0.9 * var(--open)))) scale(calc(0.6 + 0.4 * var(--open)), calc(0.74 + 0.26 * var(--open)));
+}
+.heart {
+  transform: scale(var(--open));
+}
+
 /* Motion. Everything is visible without it; it only runs when the visitor hasn't asked for less. */
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
   }
-  .rise {
-    animation: rise 0.9s var(--ease-silk) both;
-    animation-delay: calc(var(--i, 0) * 110ms);
+  .cut-in {
+    animation: cut-in 0.8s var(--ease-cut) both;
+    animation-delay: calc(var(--i, 0) * 90ms);
   }
-  .drift {
-    animation: drift 16s ease-in-out infinite alternate;
+  .blade-in {
+    animation: blade-in 1s var(--ease-cut) both 150ms;
   }
-  .bubble {
-    animation: bubble 0.5s var(--ease-silk) both;
-    animation-delay: calc(var(--i, 0) * 420ms + 120ms);
+  /* Like a lens finding its subject. */
+  .focus-in {
+    animation: focus-in 1.3s var(--ease-cut) both;
+    animation-delay: calc(var(--i, 0) * 130ms + 100ms);
+  }
+  /* --lean-x and --lean-y (-1 to 1) come from petals.tsx. */
+  .lean img {
+    scale: 1.03;
+    translate: calc(var(--lean-x, 0) * 8px) calc(var(--lean-y, 0) * 5px);
+  }
+  .sway {
+    transform-origin: 50% 100%;
+    animation: sway 7s ease-in-out infinite alternate;
+  }
+  button:nth-child(even) .sway {
+    animation-duration: 9s;
+    animation-delay: -4s;
+  }
+  .said {
+    animation: say 0.6s var(--ease-cut) both var(--wait, 3.2s);
+  }
+  .typing {
+    animation: typing calc(var(--wait, 3.2s) - var(--start, 1.3s)) linear both var(--start, 1.3s);
+  }
+  .typing i {
+    animation: dot 0.95s ease-in-out 4;
+  }
+  .typing i:nth-child(2) {
+    animation-delay: 0.14s;
+  }
+  .typing i:nth-child(3) {
+    animation-delay: 0.28s;
   }
   .marquee {
     animation: marquee 60s linear infinite;
   }
-  .marquee-wrap:is(:hover, :focus-within) .marquee {
+  .marquee-wrap:is(:hover, :focus-within, :focus) .marquee {
     animation-play-state: paused;
   }
   @supports (animation-timeline: view()) {
     .reveal {
-      animation: rise linear both;
+      animation: cut-in linear both;
       animation-timeline: view();
-      animation-range: entry 0px entry 220px;
-    }
-    .float-slow {
-      animation: float-slow linear both;
-      animation-timeline: scroll(root);
-      animation-range: 0 100vh;
-    }
-    .draw {
-      transform-origin: top;
-      animation: draw linear both;
-      animation-timeline: view();
-      animation-range: entry 40% exit 10%;
+      animation-range: entry 0px entry 180px;
     }
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 1ms !important;
+  }
   .marquee-wrap {
     overflow-x: auto;
   }
@@ -154,37 +258,64 @@
   }
 }
 
-@keyframes rise {
+/* The negative insets leave room for descenders and focus rings. */
+@keyframes cut-in {
   from {
-    opacity: 0;
-    translate: 0 28px;
+    clip-path: inset(-10% -5% 110% -5%);
+    translate: 0 24px;
   }
-}
-@keyframes drift {
   to {
-    translate: 6% -8%;
-    scale: 1.12;
+    clip-path: inset(-10% -5% -20% -5%);
   }
 }
-@keyframes bubble {
+@keyframes blade-in {
+  from {
+    clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%);
+  }
+}
+@keyframes focus-in {
   from {
     opacity: 0;
-    translate: 0 10px;
-    scale: 0.96;
+    filter: blur(14px);
+    translate: 0 14px;
+  }
+}
+@keyframes sway {
+  from {
+    rotate: -1.6deg;
+  }
+  to {
+    rotate: 1.6deg;
+  }
+}
+@keyframes say {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes typing {
+  0%,
+  94% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes dot {
+  0%,
+  60%,
+  100% {
+    translate: 0 0;
+    opacity: 0.35;
+  }
+  30% {
+    translate: 0 -4px;
+    opacity: 1;
   }
 }
 @keyframes marquee {
   to {
     translate: -50% 0;
-  }
-}
-@keyframes float-slow {
-  to {
-    translate: 0 -56px;
-  }
-}
-@keyframes draw {
-  from {
-    scale: 1 0;
   }
 }

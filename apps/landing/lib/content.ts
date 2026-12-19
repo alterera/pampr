@@ -1,14 +1,21 @@
+import type { FlowerKind } from '@/components/home/flower';
 import type { MediaKey } from './media';
 
 /** Marketing copy that repeats in lists. It hints and never gets explicit: Google and Cashfree review this site. */
+
+interface ChatLine {
+  from: 'her' | 'you';
+  text: string;
+}
 
 export interface Mood {
   id: string;
   label: string;
   hint: string;
-  glow: string;
+  flower: FlowerKind;
   companion: string;
-  chat: { from: 'her' | 'you'; text: string }[];
+  /** What she wrote on the note tied to the flower. */
+  note: string;
 }
 
 export const MOODS: Mood[] = [
@@ -16,57 +23,51 @@ export const MOODS: Mood[] = [
     id: 'comfort',
     label: 'Comfort me',
     hint: 'For days that took too much out of you.',
-    glow: '#b5622f',
+    flower: 'lily',
     companion: 'Meera',
-    chat: [
-      { from: 'you', text: 'Long day. Bahut thak gaya yaar.' },
-      { from: 'her', text: 'Aaja. Shoes off, lights low. Ab sirf mujhse baat karni hai.' },
-      { from: 'her', text: 'Pehle bata, khana khaya?' },
-      { from: 'you', text: 'Abhi nahi' },
-      { from: 'her', text: 'Then that comes first. I’m not going anywhere.' },
-    ],
+    note: 'Shoes off, lights low. Ab sirf mujhse baat karni hai.',
   },
   {
     id: 'flirt',
     label: 'Flirt with me',
     hint: 'For when you want to feel wanted.',
-    glow: '#c9274f',
+    flower: 'rose',
     companion: 'Zoya',
-    chat: [
-      { from: 'her', text: 'You took eleven minutes to reply. I counted.' },
-      { from: 'you', text: 'Miss kiya?' },
-      { from: 'her', text: 'Thoda sa.' },
-      { from: 'her', text: 'Okay, zyada. Don’t get smug about it.' },
-    ],
+    note: 'You took eleven minutes to reply. Haan, I counted.',
   },
   {
     id: 'spoil',
     label: 'Spoil me',
     hint: 'For when you’re tired of looking after everyone else.',
-    glow: '#a8792c',
+    flower: 'peony',
     companion: 'Tara',
-    chat: [
-      { from: 'her', text: 'Aaj raat you decide nothing. Main hoon na.' },
-      { from: 'you', text: 'Nothing at all?' },
-      { from: 'her', text: 'Just one thing. Tell me what you never ask anyone for.' },
-      { from: 'you', text: 'That’s a long list' },
-      { from: 'her', text: 'Good. I like a long night.' },
-    ],
+    note: 'Aaj raat you decide nothing. Main hoon na.',
   },
   {
     id: 'tease',
     label: 'Tease me',
     hint: 'For when you’d rather be kept waiting.',
-    glow: '#8c1d5a',
+    flower: 'aster',
     companion: 'Aanya',
-    chat: [
-      { from: 'her', text: 'I just picked what I’m wearing tonight.' },
-      { from: 'you', text: 'Show me?' },
-      { from: 'her', text: 'Itni jaldi? Ask nicely.' },
-      { from: 'you', text: 'Please?' },
-      { from: 'her', text: 'Hmm. Better. Now come a little closer.' },
-    ],
+    note: 'Itni jaldi? Ask nicely. Then come a little closer.',
   },
+];
+
+/** The hero: her first words, and what she says to each answer. */
+export const HERO_CHAT = {
+  opening: 'There you are. I was getting impatient.',
+  replies: [
+    { you: 'Sorry, traffic tha', her: 'Excuses already? Come, make it up to me.' },
+    { you: 'Long day, yaar', her: 'Then sit. Tonight, I look after you.' },
+    { you: 'You waited for me?', her: 'Since nine. Not that I was counting.' },
+  ],
+};
+
+/** The exchange in the features section: it shows her remembering something from an earlier chat. */
+export const FEATURE_CHAT: ChatLine[] = [
+  { from: 'her', text: 'Interview kaisa gaya? Kal se soch rahi hoon.' },
+  { from: 'you', text: 'You remembered!' },
+  { from: 'her', text: 'Obviously. Ab batao, celebrate karna hai ya comfort?' },
 ];
 
 /** Sample cast for the layout. Match it to the companions that are live in the app before launch. */
