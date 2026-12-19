@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { AiService, AiUnavailableError, type ChatMessage } from '../src/ai/ai.service.js';
-import { WalletService } from '../src/wallet/wallet.service.js';
+import { startOfIstDay } from '../src/subscriptions/entitlements.service.js';
 import { createTestApp, signToken, TEST_ADMIN_EMAIL } from './helpers/test-app.js';
 
 /** Controllable stand-in for the LLM. */
@@ -60,21 +60,20 @@ function parseSse(text: string): SseEvent[] {
     });
 }
 
-describe('Chat: streaming replies, 1 credit after success', () => {
+describe('Chat: streaming replies, daily limits', () => {
   let ctx: Awaited<ReturnType<typeof createTestApp>>;
-  let wallet: WalletService;
   const ai = new FakeAi();
   let companionId: string;
+  let adminToken: string;
   let baseUrl: string;
   const http = () => request(ctx.app.getHttpServer());
   const auth = (t: string) => ({ Cookie: t });
 
-  async function newUser(credits = 0, ageConfirmed = true) {
+  async function newUser(ageConfirmed = true) {
     const id = randomUUID();
     const token = await signToken(id, `${id}@test.pampr`);
     await http().get('/me').set(auth(token)).expect(200);
     if (ageConfirmed) await http().post('/me/confirm-age').set(auth(token)).expect(200);
-    if (credits) await wallet.credit({ userId: id, amount: credits, type: 'ADMIN_ADJUST', idempotencyKey: `seed:${id}` });
     return { id, token };
   }
 
@@ -97,8 +96,7 @@ describe('Chat: streaming replies, 1 credit after success', () => {
 
   beforeAll(async () => {
     ctx = await createTestApp((b) => b.overrideProvider(AiService).useValue(ai));
-    wallet = ctx.app.get(WalletService);
-    const adminToken = await signToken(randomUUID(), TEST_ADMIN_EMAIL);
+    adminToken = await signToken(randomUUID(), TEST_ADMIN_EMAIL);
     await http().get('/me').set(auth(adminToken)).expect(200);
     companionId = (await http().post('/admin/companions').set(auth(adminToken)).send(companionBody).expect(201)).body.data.id;
 
@@ -111,8 +109,8 @@ describe('Chat: streaming replies, 1 credit after success', () => {
     ai.mode = 'ok';
   });
 
-  it('streams typing → tokens → done, charges exactly 1 credit and saves both messages', async () => {
-    const { id, token } = await newUser(3);
+  it('streams typing → tokens → done, counts one message and saves both', async () => {
+    const { id, token } = await newUser();
     const res = await send(token).expect(200);
     expect(res.headers['content-type']).toMatch(/text\/event-stream/);
     const events = parseSse(res.body as string);
@@ -120,21 +118,17 @@ describe('Chat: streaming replies, 1 credit after success', () => {
     expect(events.filter((e) => e.event === 'token').map((e) => e.data.t).join('')).toBe(ai.reply.join(''));
     const done = events.at(-1)!;
     expect(done.event).toBe('done');
-    expect(done.data).toMatchObject({ balance: 2, charged: 1 });
-    expect(await wallet.getBalance(id)).toBe(2);
+    expect(done.data).toMatchObject({ allowance: { limit: 40, used: 1, remaining: 39 } });
     expect(await messageCount(id)).toBe(2);
-    const ledger = await ctx.prisma.creditLedger.findMany({ where: { userId: id, type: 'MESSAGE_SPEND' } });
-    expect(ledger).toHaveLength(1);
-    expect(ledger[0].amount).toBe(-1);
 
     const hist = await http().get(`/chat/${companionId}`).set(auth(token)).expect(200);
     expect(hist.body.data.messages.map((m: { role: string }) => m.role)).toEqual(['USER', 'COMPANION']);
     expect(hist.body.data.companion.welcomeMessage).toBe(companionBody.welcomeMessage);
-    expect(hist.body.data.balance).toBe(2);
+    expect(hist.body.data).toMatchObject({ allowance: { used: 1 }, freeMediaLeft: 1 });
   });
 
   it('sends the persona, welcome message and history to the LLM, but never leaks the prompt to clients', async () => {
-    const { token } = await newUser(5);
+    const { token } = await newUser();
     await send(token, 'first').expect(200);
     const res = await send(token, 'second').expect(200);
     const ctxMsgs = ai.calls.at(-1)!;
@@ -147,49 +141,76 @@ describe('Chat: streaming replies, 1 credit after success', () => {
   });
 
   it('adds crisis guidance when the user sounds at risk', async () => {
-    const { token } = await newUser(2);
+    const { token } = await newUser();
     await send(token, 'yaar main marna chahta hoon').expect(200);
     expect(ai.calls.at(-1)![0].content).toContain('Tele-MANAS');
   });
 
-  it('LLM failure: error event, no charge, nothing saved', async () => {
-    const { id, token } = await newUser(3);
+  it('LLM failure: error event, nothing saved or counted', async () => {
+    const { id, token } = await newUser();
     ai.mode = 'fail';
     const events = parseSse((await send(token).expect(200)).body as string);
     expect(events.at(-1)).toMatchObject({ event: 'error', data: { code: 'AI_UNAVAILABLE' } });
     ai.mode = 'empty';
     const events2 = parseSse((await send(token).expect(200)).body as string);
     expect(events2.at(-1)).toMatchObject({ event: 'error', data: { code: 'AI_UNAVAILABLE' } });
-    expect(await wallet.getBalance(id)).toBe(3);
     expect(await messageCount(id)).toBe(0);
   });
 
-  it('0 credits → 402 JSON before any streaming (opens the purchase modal)', async () => {
-    const { token } = await newUser(0);
-    const res = await http().post(`/chat/${companionId}/messages`).set(auth(token)).send({ content: 'hi', clientMessageId: randomUUID() }).expect(402);
-    expect(res.body.error.code).toBe('INSUFFICIENT_CREDITS');
+  /** Puts `n` sent messages in the user's chat at a given time, without calling the LLM. */
+  async function seedMessages(userId: string, n: number, createdAt: Date) {
+    const session = await ctx.prisma.chatSession.upsert({ where: { userId_companionId: { userId, companionId } }, create: { userId, companionId }, update: {} });
+    await ctx.prisma.message.createMany({ data: Array.from({ length: n }, () => ({ sessionId: session.id, role: 'USER' as const, content: 'x', createdAt })) });
+  }
+  const post = (token: string) => http().post(`/chat/${companionId}/messages`).set(auth(token)).send({ content: 'hi', clientMessageId: randomUUID() });
+
+  it('free limit: 40 messages on the first day, then 402 JSON before any streaming', async () => {
+    const { id, token } = await newUser();
+    await seedMessages(id, 39, new Date());
+    const events = parseSse((await send(token).expect(200)).body as string);
+    expect(events.at(-1)!.data).toMatchObject({ allowance: { limit: 40, used: 40, remaining: 0 } });
+    expect((await post(token).expect(402)).body.error.code).toBe('PREMIUM_REQUIRED');
+  });
+
+  it('free limit: 10 a day after the first day, counted from midnight in India', async () => {
+    const { id, token } = await newUser();
+    await seedMessages(id, 40, new Date(startOfIstDay().getTime() - 1));
+    const me = (await http().get('/me').set(auth(token)).expect(200)).body.data;
+    expect(me.messages).toMatchObject({ limit: 10, used: 0, remaining: 10 });
+    expect(new Date(me.messages.resetsAt).getTime()).toBe(startOfIstDay().getTime() + 86_400_000);
+    await seedMessages(id, 10, startOfIstDay());
+    await post(token).expect(402);
+  });
+
+  it('Premium: fair-use limit answers 429, not a Premium offer', async () => {
+    const { id, token } = await newUser();
+    await http().post('/admin/subscriptions/grant').set(auth(adminToken)).send({ email: `${id}@test.pampr`, planCode: 'd7' }).expect(201);
+    await seedMessages(id, 40, new Date());
+    await send(token).expect(200);
+    await seedMessages(id, 259, new Date());
+    expect((await post(token).expect(429)).body.error.code).toBe('FAIR_USE_LIMIT');
   });
 
   it('requires 18+ confirmation and validates input', async () => {
-    const { token } = await newUser(3, false);
+    const { token } = await newUser(false);
     const res = await http().post(`/chat/${companionId}/messages`).set(auth(token)).send({ content: 'hi', clientMessageId: randomUUID() }).expect(403);
     expect(res.body.error.code).toBe('AGE_CONFIRMATION_REQUIRED');
-    const ok = await newUser(3);
+    const ok = await newUser();
     await http().post(`/chat/${companionId}/messages`).set(auth(ok.token)).send({ content: '   ', clientMessageId: randomUUID() }).expect(422);
     await http().post(`/chat/${companionId}/messages`).set(auth(ok.token)).send({ content: 'x'.repeat(1001), clientMessageId: randomUUID() }).expect(422);
   });
 
-  it('a retried clientMessageId is never charged twice', async () => {
-    const { id, token } = await newUser(5);
+  it('a retried clientMessageId is never answered twice', async () => {
+    const { id, token } = await newUser();
     const cid = randomUUID();
     await send(token, 'hi', cid).expect(200);
     const res = await http().post(`/chat/${companionId}/messages`).set(auth(token)).send({ content: 'hi', clientMessageId: cid }).expect(409);
     expect(res.body.error.code).toBe('DUPLICATE_MESSAGE');
-    expect(await wallet.getBalance(id)).toBe(4);
+    expect(await messageCount(id)).toBe(2);
   });
 
   it('one message in flight per user: a parallel send gets 409 BUSY', async () => {
-    const { id, token } = await newUser(5);
+    const { id, token } = await newUser();
     ai.mode = 'slow';
     const first = fetch(`${baseUrl}/chat/${companionId}/messages`, {
       method: 'POST',
@@ -200,11 +221,11 @@ describe('Chat: streaming replies, 1 credit after success', () => {
     const second = await http().post(`/chat/${companionId}/messages`).set(auth(token)).send({ content: 'two', clientMessageId: randomUUID() }).expect(409);
     expect(second.body.error.code).toBe('BUSY');
     expect(parseSse(await first).at(-1)!.event).toBe('done');
-    expect(await wallet.getBalance(id)).toBe(4);
+    expect(await messageCount(id)).toBe(2);
   });
 
-  it('client disconnect mid-stream: no charge, nothing saved, lock released', async () => {
-    const { id, token } = await newUser(3);
+  it('client disconnect mid-stream: nothing saved or counted, lock released', async () => {
+    const { id, token } = await newUser();
     ai.mode = 'slow';
     const ac = new AbortController();
     const res = await fetch(`${baseUrl}/chat/${companionId}/messages`, {
@@ -218,15 +239,14 @@ describe('Chat: streaming replies, 1 credit after success', () => {
     while (!seen.includes('event: token')) seen += new TextDecoder().decode((await reader.read()).value);
     ac.abort();
     await new Promise((r) => setTimeout(r, 1_500));
-    expect(await wallet.getBalance(id)).toBe(3);
     expect(await messageCount(id)).toBe(0);
     ai.mode = 'ok';
     await send(token).expect(200); // lock was released
-    expect(await wallet.getBalance(id)).toBe(2);
+    expect(await messageCount(id)).toBe(2);
   });
 
   it('GET /chat for a new user has no messages and does not create a session', async () => {
-    const { id, token } = await newUser(0);
+    const { id, token } = await newUser();
     const res = await http().get(`/chat/${companionId}`).set(auth(token)).expect(200);
     expect(res.body.data.messages).toEqual([]);
     expect(res.body.data.companion.icebreakers).toHaveLength(3);

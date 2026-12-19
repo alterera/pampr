@@ -13,7 +13,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { CurrentUser, Roles, type AuthUser } from '../auth/decorators.js';
+import { Roles } from '../auth/decorators.js';
 import { AppError } from '../common/errors.js';
 import { parseInput } from '../common/validation.js';
 import { MAX_UPLOAD_BYTES } from '../media/image-processor.js';
@@ -23,7 +23,6 @@ import {
   categoryUpdateSchema,
   companionCreateSchema,
   companionUpdateSchema,
-  grantCreditsSchema,
   photoKindSchema,
   postCreateSchema,
   postUpdateSchema,
@@ -89,7 +88,7 @@ export class AdminController {
     return this.admin.listPosts(id);
   }
 
-  /** multipart/form-data: file=<image>, caption, visibility, unlockPrice */
+  /** multipart/form-data: file=<image>, caption, visibility */
   @Post('companions/:id/posts')
   @UseInterceptors(upload)
   createPost(@Param('id', uuid) id: string, @Body() body: unknown, @UploadedFile() file?: UploadedImage) {
@@ -104,11 +103,5 @@ export class AdminController {
   @Delete('posts/:id')
   deletePost(@Param('id', uuid) id: string) {
     return this.admin.deletePost(id);
-  }
-
-  /** Testing/support: add credits to a user (recorded as ADMIN_ADJUST in the ledger). */
-  @Post('credits/grant')
-  grant(@CurrentUser() admin: AuthUser, @Body() body: unknown) {
-    return this.admin.grantCredits(admin.id, parseInput(grantCreditsSchema, body));
   }
 }

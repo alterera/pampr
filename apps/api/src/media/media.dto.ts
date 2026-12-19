@@ -7,7 +7,6 @@ export function toChatMediaView(m: CompanionMedia, unlocked: boolean) {
     type: m.type,
     caption: m.caption,
     previewUrl: m.previewUrl,
-    unlockPrice: m.unlockPrice,
     unlocked,
   };
 }
@@ -22,7 +21,6 @@ export function toAdminMediaView(m: CompanionMedia & { _count?: { unlocks: numbe
     status: m.status,
     caption: m.caption,
     tags: m.tags,
-    unlockPrice: m.unlockPrice,
     previewUrl: m.previewUrl,
     mediaUrl,
     prompt: m.prompt,

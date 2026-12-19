@@ -16,7 +16,7 @@ export class ChatController {
     private readonly media: ChatMediaService,
   ) {}
 
-  /** Unlock a photo/video the companion sent: Premium allowance first, then credits. Idempotent. */
+  /** Open a photo/video the companion sent: free with Premium, otherwise it uses a free try. Idempotent. */
   @RequireAgeConfirmed()
   @Post('media/:mediaId/unlock')
   @HttpCode(200)
@@ -24,21 +24,21 @@ export class ChatController {
     return this.media.unlock(user.id, mediaId);
   }
 
-  /** Fresh short-lived URL for unlocked media (signed URLs expire). */
+  /** Fresh short-lived URL for opened media (signed URLs expire). */
   @Get('media/:mediaId/url')
   mediaUrl(@Param('mediaId', uuid) mediaId: string, @CurrentUser() user: AuthUser) {
     return this.media.url(user.id, mediaId);
   }
 
-  /** History (last 50), companion profile (welcome + icebreakers) and balance. */
+  /** History (last 50), companion profile (welcome + icebreakers) and today's message allowance. */
   @Get(':companionId')
   history(@Param('companionId', uuid) companionId: string, @CurrentUser() user: AuthUser) {
     return this.chat.getChat(user.id, companionId);
   }
 
   /**
-   * Server-Sent Events: `typing` → `token`* → `done { message, balance, charged }` | `error { code, message }`.
-   * Pre-stream failures (402 / 403 / 409 / 422) are normal JSON errors.
+   * Server-Sent Events: `typing` → `token`* → `done { message, allowance }` | `error { code, message }`.
+   * Pre-stream failures (402 / 403 / 409 / 422 / 429) are normal JSON errors.
    */
   @RequireAgeConfirmed()
   @SkipEnvelope()

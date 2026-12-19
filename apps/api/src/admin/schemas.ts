@@ -14,7 +14,6 @@ export const companionCreateSchema = z.object({
   systemPrompt: str(20_000),
   welcomeMessage: str(1_000),
   icebreakers: z.array(str(120)).length(3, 'Exactly 3 icebreakers'),
-  messageCost: z.number().int().min(1).max(100).default(1),
   temperature: z.number().min(0).max(2).default(0.9),
   topP: z.number().gt(0).max(1).default(0.95),
   maxTokens: z.number().int().min(32).max(4096).default(400),
@@ -42,32 +41,14 @@ export const categoryCreateSchema = z.object({
 
 export const categoryUpdateSchema = categoryCreateSchema.partial();
 
-export const postVisibility = z.enum(['FREE', 'SOFT_LOCKED', 'HARD_LOCKED']);
+export const postVisibility = z.enum(['FREE', 'PREMIUM']);
 
 /** Multipart text fields arrive as strings. */
-export const postCreateSchema = z
-  .object({
-    caption: z.string().trim().max(2_200).default(''),
-    visibility: postVisibility,
-    unlockPrice: z.coerce.number().int().min(0).max(10_000).default(0),
-  })
-  .superRefine((v, ctx) => {
-    if (v.visibility !== 'FREE' && v.unlockPrice < 1) {
-      ctx.addIssue({ code: 'custom', path: ['unlockPrice'], message: 'Locked posts need a price of at least 1 credit' });
-    }
-  })
-  .transform((v) => ({ ...v, unlockPrice: v.visibility === 'FREE' ? 0 : v.unlockPrice }));
+export const postCreateSchema = z.object({ caption: z.string().trim().max(2_200).default(''), visibility: postVisibility });
 
 export const postUpdateSchema = z.object({
   caption: z.string().trim().max(2_200).optional(),
-  unlockPrice: z.number().int().min(1).max(10_000).optional(),
 });
 
 /** reference = character sheet NanoGPT uses to keep generated media on-model (not cropped). */
 export const photoKindSchema = z.enum(['profile', 'cover', 'reference']);
-
-export const grantCreditsSchema = z.object({
-  email: z.string().trim().toLowerCase().email(),
-  amount: z.number().int().min(1).max(100_000),
-  note: z.string().trim().max(200).optional(),
-});

@@ -50,7 +50,6 @@ export function toMeDto(u: User) {
     id: u.id,
     email: u.email,
     role: u.role,
-    creditBalance: u.creditBalance,
     ageConfirmed: u.ageConfirmedAt !== null,
   };
 }

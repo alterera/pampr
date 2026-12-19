@@ -10,15 +10,10 @@ export const checkoutSchema = quoteSchema;
 
 // ---------- Admin ----------
 
-export const billingUpdateSchema = z.object({ basePriceInr: z.number().int().min(1).max(100_000) });
-
-/** Chat media: Premium monthly allowance + default unlock prices for new library items. */
-export const mediaBillingUpdateSchema = z
-  .object({
-    premiumMonthlyMedia: z.number().int().min(0).max(10_000),
-    defaultImageUnlockPrice: z.number().int().min(0).max(10_000),
-    defaultVideoUnlockPrice: z.number().int().min(0).max(10_000),
-  })
+const limit = (min: number) => z.number().int().min(min).max(100_000);
+/** Daily message limits and free media tries. */
+export const limitsUpdateSchema = z
+  .object({ freeFirstDayMessages: limit(0), freeDailyMessages: limit(0), premiumDailyMessages: limit(1), freeMediaTrial: limit(0) })
   .partial();
 
 export const planUpdateSchema = z

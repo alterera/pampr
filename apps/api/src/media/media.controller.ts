@@ -29,7 +29,6 @@ const uploadSchema = z.object({
     .string()
     .default('')
     .transform((s) => s.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 12)),
-  unlockPrice: z.coerce.number().int().min(0).max(10_000).optional(),
 });
 
 const generateImageSchema = z.object({
@@ -54,7 +53,6 @@ const generateVideoSchema = z.object({
 const patchSchema = z.object({
   caption: str(300).optional(),
   tags: tags.optional(),
-  unlockPrice: z.number().int().min(0).max(10_000).optional(),
   isLive: z.boolean().optional(),
 });
 
@@ -69,7 +67,7 @@ export class MediaController {
     return this.library.list(id);
   }
 
-  /** multipart/form-data: file=<image|video>, poster=<image, optional, videos>, caption, tags, unlockPrice */
+  /** multipart/form-data: file=<image|video>, poster=<image, optional, videos>, caption, tags */
   @Post('companions/:id/media')
   @UseInterceptors(upload)
   upload(@Param('id', uuid) id: string, @Body() body: unknown, @UploadedFiles() files?: { file?: UploadedFile[]; poster?: UploadedFile[] }) {

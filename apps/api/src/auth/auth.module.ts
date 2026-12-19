@@ -4,7 +4,6 @@ import { APP_GUARD } from '@nestjs/core';
 import { MailService } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module.js';
-import { WalletModule } from '../wallet/wallet.module.js';
 import { MeController } from '../users/me.controller.js';
 import { UsersService } from '../users/users.service.js';
 import { AUTH, createAuth } from './auth.js';
@@ -12,7 +11,7 @@ import { AuthGuard } from './auth.guard.js';
 
 @Global()
 @Module({
-  imports: [SubscriptionsModule, WalletModule],
+  imports: [SubscriptionsModule],
   controllers: [MeController],
   providers: [
     MailService,

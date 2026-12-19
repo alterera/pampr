@@ -1,22 +1,22 @@
 export type Role = 'USER' | 'ADMIN';
-export type Visibility = 'FREE' | 'SOFT_LOCKED' | 'HARD_LOCKED';
+export type Visibility = 'FREE' | 'PREMIUM';
 
 export interface Me {
   id: string;
   email: string;
   role: Role;
-  creditBalance: number;
   ageConfirmed: boolean;
   /** Set while the user has Premium (active, or cancelled with time left). */
   premium: { planCode: PlanCode; until: string } | null;
-  /** Premium's monthly chat-media unlocks; null without Premium. */
-  mediaAllowance: MediaAllowance | null;
+  messages: MessageAllowance;
 }
 
-export interface MediaAllowance {
+/** Messages sent today (India time) out of what the user may send. */
+export interface MessageAllowance {
   limit: number;
   used: number;
   remaining: number;
+  resetsAt: string;
 }
 
 export interface CompanionCard {
@@ -53,7 +53,6 @@ export interface AdminCategory extends Category {
 export interface CompanionProfile extends CompanionCard {
   welcomeMessage: string;
   icebreakers: string[];
-  messageCost: number;
   postCount?: number;
 }
 
@@ -63,29 +62,10 @@ export interface PostView {
   mediaType: 'IMAGE' | 'VIDEO';
   caption: string;
   visibility: Visibility;
-  unlockPrice: number;
   locked: boolean;
-  unlocked: boolean;
   previewUrl: string | null;
   mediaUrl: string | null;
   createdAt: string;
-  unlockCount?: number;
-}
-
-export interface CreditPackage {
-  id: string;
-  name: string;
-  priceInr: number;
-  baseCredits: number;
-  bonusCredits: number;
-  totalCredits: number;
-}
-
-export interface UnlockResult {
-  post: PostView;
-  alreadyUnlocked: boolean;
-  charged: number;
-  balance: number;
 }
 
 /** Admin view of a companion (includes private fields). */
@@ -111,7 +91,6 @@ export interface ChatMediaView {
   type: MediaKind;
   caption: string;
   previewUrl: string | null;
-  unlockPrice: number;
   unlocked: boolean;
 }
 
@@ -126,17 +105,16 @@ export interface ChatMessageView {
 export interface ChatView {
   companion: CompanionProfile;
   messages: ChatMessageView[];
-  balance: number;
-  mediaAllowance: MediaAllowance | null;
+  allowance: MessageAllowance;
+  /** Photos/videos a free user can still open. Premium opens all of them. */
+  freeMediaLeft: number;
 }
 
 export interface ChatMediaUnlockResult {
   media: ChatMediaView;
   url: string;
   expiresIn: number;
-  charged: number;
-  balance: number;
-  allowance: MediaAllowance | null;
+  freeMediaLeft: number;
 }
 
 // ---------- AI models + media library (admin) ----------
@@ -171,7 +149,6 @@ export interface AdminMedia {
   status: 'GENERATING' | 'READY' | 'FAILED';
   caption: string;
   tags: string[];
-  unlockPrice: number;
   previewUrl: string | null;
   /** Signed URL of the original (15 min), for review. */
   mediaUrl: string | null;
@@ -187,20 +164,27 @@ export interface AdminMedia {
 
 // ---------- Premium subscriptions ----------
 
-export type PlanCode = 'm1' | 'm3' | 'm6' | 'm12';
+export type PlanCode = 'd7' | 'm1' | 'm3';
 
-/** Discount and per-month price are derived by the server from the base price. */
+/** The discount is measured against buying the 1-month plan for the same number of days. */
 export interface SubscriptionPlan {
   code: PlanCode;
   label: string;
-  intervalMonths: number;
+  durationDays: number;
   priceInr: number;
   listPriceInr: number;
-  perMonthInr: number;
+  perDayInr: number;
   discountPct: number;
   badge: string | null;
-  monthlyCredits: number;
   isActive: boolean;
+}
+
+/** Edited in Admin: daily message limits and free media tries. */
+export interface LimitSettings {
+  freeFirstDayMessages: number;
+  freeDailyMessages: number;
+  premiumDailyMessages: number;
+  freeMediaTrial: number;
 }
 
 export interface PromoError {
@@ -213,7 +197,7 @@ export interface Quote {
   promo: { code: string; description: string; discountInr: number } | null;
   promoError: PromoError | null;
   dueTodayInr: number;
-  intervalMonths: number;
+  durationDays: number;
 }
 
 /** CANCELLED only appears on legacy rows from the old recurring design. */

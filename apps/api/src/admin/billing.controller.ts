@@ -3,14 +3,14 @@ import { CurrentUser, Roles, type AuthUser } from '../auth/decorators.js';
 import { parseInput } from '../common/validation.js';
 import { CouponsService } from '../subscriptions/coupons.service.js';
 import {
-  billingUpdateSchema,
   couponCreateSchema,
-  mediaBillingUpdateSchema,
   couponUpdateSchema,
   grantSubscriptionSchema,
+  limitsUpdateSchema,
   planCodeSchema,
   planUpdateSchema,
 } from '../subscriptions/schemas.js';
+import { EntitlementsService } from '../subscriptions/entitlements.service.js';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
@@ -22,22 +22,18 @@ export class BillingController {
   constructor(
     private readonly subs: SubscriptionsService,
     private readonly coupons: CouponsService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
+  /** Daily message limits and free media tries. */
   @Get('billing')
-  async billing() {
-    return { basePriceInr: await this.subs.basePrice(), ...(await this.subs.mediaBilling()) };
+  limits() {
+    return this.entitlements.settings();
   }
 
   @Patch('billing')
-  updateBilling(@Body() body: unknown) {
-    return this.subs.updateBasePrice(parseInput(billingUpdateSchema, body).basePriceInr);
-  }
-
-  /** Premium monthly chat-media allowance and default media unlock prices. */
-  @Patch('billing/media')
-  updateMediaBilling(@Body() body: unknown) {
-    return this.subs.updateMediaBilling(parseInput(mediaBillingUpdateSchema, body));
+  updateLimits(@Body() body: unknown) {
+    return this.entitlements.updateSettings(parseInput(limitsUpdateSchema, body));
   }
 
   @Get('plans')

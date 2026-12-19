@@ -57,7 +57,7 @@ interface Plan {
   intervalMonths: number;
   priceInr: number;
   listPriceInr: number;
-  perMonthInr: number;
+  perDayInr: number;
   discountPct: number;
 }
 
@@ -82,7 +82,7 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
     const res = await http()
       .post('/admin/coupons')
       .set(auth(admin))
-      .send({ code, type: 'PERCENT', value: 10, planCodes: ['m1', 'm3', 'm6', 'm12'], ...body })
+      .send({ code, type: 'PERCENT', value: 10, planCodes: ['d7', 'm1', 'm3'], ...body })
       .expect(201);
     return res.body.data as { id: string; code: string };
   }
@@ -114,42 +114,41 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
     provider.on = false;
   });
 
-  it('seeds four plans from the ₹369 base with derived, truthful discounts', async () => {
+  it('seeds three plans, with discounts measured against the 1-month price', async () => {
     const plans = (await http().get('/subscriptions/plans').expect(200)).body.data as Plan[];
-    expect(plans.map((p) => p.code)).toEqual(['m12', 'm6', 'm3', 'm1']);
+    expect(plans.map((p) => p.code)).toEqual(['d7', 'm1', 'm3']);
     const by = Object.fromEntries(plans.map((p) => [p.code, p]));
-    expect(by.m1).toMatchObject({ priceInr: 369, listPriceInr: 369, discountPct: 0 });
-    expect(by.m3).toMatchObject({ priceInr: 996, listPriceInr: 1107, perMonthInr: 332, discountPct: 10 });
-    expect(by.m12).toMatchObject({ priceInr: 3099, listPriceInr: 4428, perMonthInr: 258, discountPct: 30 });
+    expect(by.d7).toMatchObject({ label: '7 days', durationDays: 7, priceInr: 99, discountPct: 0 });
+    expect(by.m1).toMatchObject({ durationDays: 30, priceInr: 299, listPriceInr: 299, perDayInr: 10, discountPct: 0 });
+    expect(by.m3).toMatchObject({ durationDays: 90, priceInr: 699, listPriceInr: 897, perDayInr: 8, discountPct: 22 });
   });
 
-  it('admin pricing: m1 follows the base, plans cannot exceed list price, non-admins are refused', async () => {
+  it('admin: prices and daily limits can be changed, non-admins are refused', async () => {
     const user = await newUser();
-    await http().patch('/admin/plans/m6').set(auth(user.token)).send({ priceInr: 1500 }).expect(403);
-    await http().patch('/admin/plans/m1').set(auth(admin)).send({ priceInr: 300 }).expect(422);
-    await http().patch('/admin/plans/m6').set(auth(admin)).send({ priceInr: 369 * 6 + 1 }).expect(422);
-    const m6 = await http().patch('/admin/plans/m6').set(auth(admin)).send({ priceInr: 1550 }).expect(200);
-    expect(m6.body.data).toMatchObject({ priceInr: 1550, discountPct: 30 });
+    await http().patch('/admin/plans/m3').set(auth(user.token)).send({ priceInr: 1 }).expect(403);
+    await http().patch('/admin/billing').set(auth(user.token)).send({ freeDailyMessages: 999 }).expect(403);
+    await http().patch('/admin/plans/m3').set(auth(admin)).send({ priceInr: 0 }).expect(422);
+    expect((await http().patch('/admin/plans/m3').set(auth(admin)).send({ priceInr: 799 }).expect(200)).body.data).toMatchObject({ priceInr: 799, discountPct: 10 });
+    await http().patch('/admin/plans/m3').set(auth(admin)).send({ priceInr: 699 }).expect(200);
 
-    // Lowering the base below what m12 costs is refused; a valid change syncs m1.
-    await http().patch('/admin/billing').set(auth(admin)).send({ basePriceInr: 200 }).expect(422);
-    await http().patch('/admin/billing').set(auth(admin)).send({ basePriceInr: 399 }).expect(200);
-    const plans = (await http().get('/subscriptions/plans').expect(200)).body.data as Plan[];
-    expect(plans.find((p) => p.code === 'm1')!.priceInr).toBe(399);
-    await http().patch('/admin/billing').set(auth(admin)).send({ basePriceInr: 369 }).expect(200);
+    await http().patch('/admin/billing').set(auth(admin)).send({ premiumDailyMessages: 0 }).expect(422);
+    const limits = (await http().patch('/admin/billing').set(auth(admin)).send({ freeFirstDayMessages: 5 }).expect(200)).body.data;
+    expect(limits).toEqual({ freeFirstDayMessages: 5, freeDailyMessages: 10, premiumDailyMessages: 300, freeMediaTrial: 1 });
+    expect((await http().get('/me').set(auth(user.token)).expect(200)).body.data.messages.limit).toBe(5);
+    await http().patch('/admin/billing').set(auth(admin)).send({ freeFirstDayMessages: 40 }).expect(200);
   });
 
   it('quote: percent with cap, flat, ₹1 floor', async () => {
     const { token } = await newUser();
-    const pct = await coupon({ type: 'PERCENT', value: 50, maxDiscountInr: 500 });
-    const q1 = (await quote(token, 'm12', pct.code.toLowerCase())).body.data;
-    expect(q1).toMatchObject({ promo: { code: pct.code, discountInr: 500 }, dueTodayInr: 2599, promoError: null });
+    const pct = await coupon({ type: 'PERCENT', value: 50, maxDiscountInr: 200 });
+    const q1 = (await quote(token, 'm3', pct.code.toLowerCase())).body.data;
+    expect(q1).toMatchObject({ promo: { code: pct.code, discountInr: 200 }, dueTodayInr: 499, promoError: null });
 
     const flat = await coupon({ type: 'FLAT', value: 100 });
-    expect((await quote(token, 'm1', ` ${flat.code} `)).body.data).toMatchObject({ dueTodayInr: 269 });
+    expect((await quote(token, 'm1', ` ${flat.code} `)).body.data).toMatchObject({ dueTodayInr: 199 });
 
     const huge = await coupon({ type: 'FLAT', value: 10_000 });
-    expect((await quote(token, 'm1', huge.code)).body.data).toMatchObject({ dueTodayInr: 1, promo: { discountInr: 368 } });
+    expect((await quote(token, 'm1', huge.code)).body.data).toMatchObject({ dueTodayInr: 1, promo: { discountInr: 298 } });
   });
 
   it('promo rules: unknown, inactive, expired, wrong plan, new subscribers only', async () => {
@@ -163,9 +162,9 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
     expect(await err(future.code)).toBe('PROMO_INVALID');
     const expired = await coupon({ expiresAt: new Date(Date.now() - 1000).toISOString() });
     expect(await err(expired.code)).toBe('PROMO_EXPIRED');
-    const yearly = await coupon({ planCodes: ['m12'] });
-    expect(await err(yearly.code, 'm1')).toBe('PROMO_NOT_FOR_PLAN');
-    expect(await err(yearly.code, 'm12')).toBeUndefined();
+    const longest = await coupon({ planCodes: ['m3'] });
+    expect(await err(longest.code, 'm1')).toBe('PROMO_NOT_FOR_PLAN');
+    expect(await err(longest.code, 'm3')).toBeUndefined();
 
     // Someone who has had Premium before can't use a new-subscribers code.
     const vet = await newUser();
@@ -188,47 +187,47 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
   it('checkout without Cashfree keys: answers 503 and writes nothing', async () => {
     const { id, token } = await newUser();
     const c = await coupon({});
-    const res = await http().post('/subscriptions/checkout').set(auth(token)).send({ planCode: 'm12', promoCode: c.code }).expect(503);
+    const res = await http().post('/subscriptions/checkout').set(auth(token)).send({ planCode: 'm3', promoCode: c.code }).expect(503);
     expect(res.body.error.code).toBe('PAYMENTS_NOT_CONFIGURED');
     expect((await http().get('/subscriptions/config').expect(200)).body.data).toMatchObject({ enabled: false });
     expect(await ctx.prisma.subscription.count({ where: { userId: id } })).toBe(0);
     expect(await ctx.prisma.couponRedemption.count({ where: { userId: id } })).toBe(0);
   });
 
-  it('one-time purchase: Cashfree order for the promo price; paying activates Premium for the plan months, once', async () => {
+  it('one-time purchase: Cashfree order for the promo price; paying activates Premium for the paid days, once', async () => {
     provider.on = true;
     const { id, token } = await newUser();
     await http().post('/subscriptions/checkout').set(auth(token)).send({ planCode: 'm12', promoCode: 'NOPE-NOT-REAL' }).expect(422);
     const c = await coupon({ type: 'FLAT', value: 99, perUserLimit: 1 });
     const o = await checkout(token, 'm3', c.code);
-    expect(o).toMatchObject({ amountPaise: 89_700, planCode: 'm3', months: 3, mode: 'sandbox', paymentSessionId: `session_${o.orderId}` });
-    expect(provider.created.at(-1)).toMatchObject({ orderId: o.orderId, amountPaise: 89_700, returnUrl: 'http://localhost:3000/payment/return?order_id={order_id}' });
+    expect(o).toMatchObject({ amountPaise: 60_000, planCode: 'm3', durationDays: 90, mode: 'sandbox', paymentSessionId: `session_${o.orderId}` });
+    expect(provider.created.at(-1)).toMatchObject({ orderId: o.orderId, amountPaise: 60_000, returnUrl: 'http://localhost:3000/payment/return?order_id={order_id}' });
     const sub = await subFor(o.orderId);
-    expect(sub).toMatchObject({ status: 'PENDING', firstChargeInr: 897, couponId: c.id, provider: 'cashfree' });
+    expect(sub).toMatchObject({ status: 'PENDING', firstChargeInr: 600, couponId: c.id, provider: 'cashfree' });
 
     // The reservation counts against the per-user limit while it's held.
     expect((await quote(token, 'm3', c.code)).body.data.promoError.code).toBe('PROMO_ALREADY_USED');
 
     // Not paid yet → nothing changes.
     const pending = (await http().post('/payments/verify').set(auth(token)).send({ orderId: o.orderId }).expect(200)).body.data;
-    expect(pending).toMatchObject({ paid: false, kind: 'premium' });
+    expect(pending).toMatchObject({ paid: false });
     expect((await http().get('/me').set(auth(token)).expect(200)).body.data.premium).toBeNull();
 
-    // Paid → Premium for 3 months, promo redeemed, this month's 100 credits granted.
-    expect(await pay(token, o)).toMatchObject({ paid: true, kind: 'premium', alreadyPaid: false, balance: 100 });
+    // Paid → Premium for 90 days, promo redeemed.
+    expect(await pay(token, o)).toMatchObject({ paid: true, alreadyPaid: false });
     const active = await subFor(o.orderId);
     expect(active.status).toBe('ACTIVE');
-    const months = (active.currentPeriodEnd!.getTime() - active.currentPeriodStart!.getTime()) / 86_400_000;
-    expect(months).toBeGreaterThanOrEqual(89);
-    expect(months).toBeLessThanOrEqual(92);
+    const days = (active.currentPeriodEnd!.getTime() - active.currentPeriodStart!.getTime()) / 86_400_000;
+    expect(days).toBe(90);
     expect((await ctx.prisma.couponRedemption.findFirstOrThrow({ where: { userId: id } })).status).toBe('REDEEMED');
     const me = (await http().get('/me').set(auth(token)).expect(200)).body.data;
     expect(me.premium).toEqual({ planCode: 'm3', until: active.currentPeriodEnd!.toISOString() });
 
-    // Verify again: idempotent. Buying again while Premium is live is refused.
+    // Verify again: idempotent. Buying more while Premium is live adds the days.
     expect((await http().post('/payments/verify').set(auth(token)).send({ orderId: o.orderId }).expect(200)).body.data).toMatchObject({ paid: true, alreadyPaid: true });
-    expect(await ctx.prisma.creditLedger.count({ where: { userId: id, type: 'SUBSCRIPTION_GRANT' } })).toBe(1);
-    expect((await http().post('/subscriptions/checkout').set(auth(token)).send({ planCode: 'm1' }).expect(409)).body.error.code).toBe('ALREADY_SUBSCRIBED');
+    await pay(token, await checkout(token, 'd7'));
+    const extended = (await http().get('/me').set(auth(token)).expect(200)).body.data.premium.until as string;
+    expect((new Date(extended).getTime() - active.currentPeriodEnd!.getTime()) / 86_400_000).toBe(7);
     // No auto-renewal, so nothing to cancel.
     await http().post('/subscriptions/cancel').set(auth(token)).expect(404);
   }, 90_000);
@@ -248,7 +247,7 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
     const live = await ctx.prisma.subscription.findMany({ where: { userId: id, status: 'ACTIVE' } });
     expect(live).toHaveLength(1);
     const days = (live[0].currentPeriodEnd!.getTime() - live[0].currentPeriodStart!.getTime()) / 86_400_000;
-    expect(days).toBeGreaterThanOrEqual(58); // 1 + 1 months
+    expect(days).toBe(60);
   }, 90_000);
 
   it('global cap holds under parallel reservations', async () => {
@@ -260,7 +259,7 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
       users.map((u) =>
         ctx.prisma
           .$transaction(async (tx) => {
-            const sub = await tx.subscription.create({ data: { userId: u.id, planId: plan.id, provider: 'cashfree', listPriceInr: 369, firstChargeInr: 369 } });
+            const sub = await tx.subscription.create({ data: { userId: u.id, planId: plan.id, provider: 'cashfree', listPriceInr: 299, firstChargeInr: 299 } });
             const r = await promos.reserve(tx, u.id, c.code, plan, sub.id);
             if (!r.ok) throw new Error(r.error.code);
             return true;
@@ -272,33 +271,14 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
     expect(await ctx.prisma.couponRedemption.count({ where: { couponId: c.id } })).toBe(2);
   }, 60_000);
 
-  it('premium: chat is free, 100 tokens granted once per month', async () => {
-    const { id, email, token } = await newUser();
-    await http().post('/admin/subscriptions/grant').set(auth(admin)).send({ email, planCode: 'm12' }).expect(201);
+  it('admin grant: Premium right away with the fair-use limit; a second grant is refused', async () => {
+    const { email, token } = await newUser();
+    await http().post('/admin/subscriptions/grant').set(auth(admin)).send({ email, planCode: 'm3' }).expect(201);
     await http().post('/admin/subscriptions/grant').set(auth(admin)).send({ email, planCode: 'm1' }).expect(409);
-
     const me = (await http().get('/me').set(auth(token)).expect(200)).body.data;
-    expect(me.creditBalance).toBe(100);
-    expect(me.premium).toMatchObject({ planCode: 'm12' });
-    await http().get('/me').set(auth(token)).expect(200);
-    expect(await ctx.prisma.creditLedger.count({ where: { userId: id, type: 'SUBSCRIPTION_GRANT' } })).toBe(1);
-
-    const companion = (
-      await http()
-        .post('/admin/companions')
-        .set(auth(admin))
-        .send({ name: 'Sub Test', age: 25, gender: 'Female', city: 'Pune', languages: ['English'], bio: 'b', systemPrompt: 's', welcomeMessage: 'w', icebreakers: ['a', 'b', 'c'] })
-        .expect(201)
-    ).body.data;
-    const chat = await http().post(`/chat/${companion.id}/messages`).set(auth(token)).send({ content: 'hi', clientMessageId: randomUUID() }).buffer(true).parse((res, cb) => {
-      let d = '';
-      res.on('data', (c: Buffer) => (d += c.toString()));
-      res.on('end', () => cb(null, d));
-    });
-    expect(chat.body as string).toContain('"charged":0');
-    expect(await ctx.prisma.creditLedger.count({ where: { userId: id, type: 'MESSAGE_SPEND' } })).toBe(0);
+    expect(me).toMatchObject({ premium: { planCode: 'm3' }, messages: { limit: 300, remaining: 300 } });
     expect((await http().get('/subscriptions/me').set(auth(token)).expect(200)).body.data).toMatchObject({ status: 'ACTIVE', provider: 'manual' });
-  }, 60_000); // many round trips to the shared DB plus the simulated typing delay
+  });
 
   it('admin coupons: duplicate codes refused, code normalised, redemptions listed', async () => {
     const c = await coupon({});

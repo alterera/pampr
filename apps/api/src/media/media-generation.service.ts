@@ -8,7 +8,6 @@ import type { Env } from '../config/env.js';
 import type { Companion, CompanionMedia } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
 import { processBlurredPreview, processOriginal } from './image-processor.js';
 import { assertSafePrompt } from './prompt-guard.js';
 
@@ -65,7 +64,6 @@ export class MediaGenerationService implements OnModuleInit, OnModuleDestroy {
     private readonly storage: StorageService,
     private readonly ai: AiService,
     private readonly aiSettings: AiSettingsService,
-    private readonly subs: SubscriptionsService,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
@@ -101,7 +99,6 @@ export class MediaGenerationService implements OnModuleInit, OnModuleDestroy {
     const outputs = json.data ?? [];
     if (!outputs.length) throw providerError('NanoGPT returned no images.');
 
-    const { defaultImageUnlockPrice } = await this.subs.mediaBilling();
     const created: CompanionMedia[] = [];
     for (const out of outputs) {
       const buf = out.b64_json ? Buffer.from(out.b64_json, 'base64') : out.url ? await download(out.url) : null;
@@ -118,7 +115,6 @@ export class MediaGenerationService implements OnModuleInit, OnModuleDestroy {
             status: 'READY',
             caption: input.caption ?? '',
             tags: input.tags ?? [],
-            unlockPrice: defaultImageUnlockPrice,
             prompt: input.prompt,
             model,
             ...stored,
@@ -133,7 +129,7 @@ export class MediaGenerationService implements OnModuleInit, OnModuleDestroy {
   async storeImage(companionId: string, id: string, input: Buffer) {
     const base = `companions/${companionId}/media/${id}`;
     const original = await processOriginal(input);
-    const preview = await processBlurredPreview(input, 'HARD_LOCKED');
+    const preview = await processBlurredPreview(input);
     const privatePath = await this.storage.uploadPrivate(`${base}.webp`, original.buffer, original.contentType);
     const previewUrl = await this.storage.uploadPublic(`${base}-preview.webp`, preview.buffer, preview.contentType);
     return { privatePath, previewUrl };
@@ -169,13 +165,12 @@ export class MediaGenerationService implements OnModuleInit, OnModuleDestroy {
     const id = randomUUID();
     let previewUrl: string | null = null;
     try {
-      const preview = await processBlurredPreview(await download(sourceUrl), 'HARD_LOCKED');
+      const preview = await processBlurredPreview(await download(sourceUrl));
       previewUrl = await this.storage.uploadPublic(`companions/${companion.id}/media/${id}-preview.webp`, preview.buffer, preview.contentType);
     } catch (e) {
       this.logger.warn(`video poster failed: ${String(e)}`);
     }
 
-    const { defaultVideoUnlockPrice } = await this.subs.mediaBilling();
     return this.prisma.companionMedia.create({
       data: {
         id,
@@ -185,7 +180,6 @@ export class MediaGenerationService implements OnModuleInit, OnModuleDestroy {
         status: 'GENERATING',
         caption: input.caption ?? source.caption,
         tags: input.tags ?? source.tags,
-        unlockPrice: defaultVideoUnlockPrice,
         prompt: input.prompt,
         model,
         providerJobId: runId,

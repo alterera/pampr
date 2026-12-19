@@ -9,7 +9,7 @@ const RELEASE_SCRIPT = `if redis.call("get", KEYS[1]) == ARGV[1] then return red
 
 /**
  * Short-lived mutual-exclusion locks (Upstash Redis).
- * Used to keep a user to ONE in-flight credit-spending action (e.g. a chat message
+ * Used to keep a user to ONE in-flight action (e.g. a chat message
  * that is waiting on the LLM), so parallel requests cannot all pass the balance check.
  * Correctness of balances does not depend on this — Postgres enforces that.
  * Without Upstash env vars it falls back to an in-process lock (dev / single instance).

@@ -1,7 +1,6 @@
 import { HttpStatus } from '@nestjs/common';
 import sharp from 'sharp';
 import { AppError } from '../common/errors.js';
-import type { PostVisibility } from '../generated/prisma/enums.js';
 
 export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const ACCEPTED_FORMATS = new Set(['jpeg', 'png', 'webp', 'avif', 'heif', 'gif']);
@@ -34,18 +33,18 @@ export async function processOriginal(input: Buffer): Promise<ProcessedImage> {
 
 /**
  * Lightweight blurred preview for locked posts (served publicly).
- * Downscaled first so no recoverable detail survives; hard-locked posts get a stronger blur.
+ * Downscaled first so no recoverable detail survives.
  */
-export async function processBlurredPreview(input: Buffer, visibility: PostVisibility): Promise<ProcessedImage> {
+export async function processBlurredPreview(input: Buffer): Promise<ProcessedImage> {
   await assertImage(input);
-  const sigma = visibility === 'HARD_LOCKED' ? 40 : 22;
+  const sigma = 30;
   const buffer = await sharp(input)
     .rotate()
     .resize({ width: 96, height: 128, fit: 'cover' }) // destroy detail before blurring
     .blur(Math.max(4, sigma / 4))
     .resize({ width: 480, height: 640, fit: 'cover', kernel: 'cubic' })
     .blur(sigma)
-    .modulate({ brightness: visibility === 'HARD_LOCKED' ? 0.8 : 0.92 })
+    .modulate({ brightness: 0.85 })
     .webp({ quality: 50 })
     .toBuffer();
   return { buffer, contentType: 'image/webp' };

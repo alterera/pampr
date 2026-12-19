@@ -11,15 +11,10 @@ export class AppError extends HttpException {
   }
 }
 
-export class InsufficientCreditsError extends AppError {
-  constructor(required: number, balance?: number) {
-    super(
-      'INSUFFICIENT_CREDITS',
-      balance === undefined
-        ? `You need ${required} credit${required === 1 ? '' : 's'} for this. Top up to continue.`
-        : `You need ${required} credit${required === 1 ? '' : 's'} but have ${balance}. Top up to continue.`,
-      HttpStatus.PAYMENT_REQUIRED,
-    );
+/** The web app answers this with the Premium offer. */
+export class PremiumRequiredError extends AppError {
+  constructor(message = 'This is for Premium members.') {
+    super('PREMIUM_REQUIRED', message, HttpStatus.PAYMENT_REQUIRED);
   }
 }
 

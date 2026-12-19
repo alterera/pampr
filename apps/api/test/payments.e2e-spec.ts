@@ -3,7 +3,6 @@ import { createHmac, randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
 import { CashfreeProvider } from '../src/payments/cashfree.provider.js';
 import { PaymentProvider, type CreateOrderInput, type ProviderPayment } from '../src/payments/payment-provider.js';
-import { WalletService } from '../src/wallet/wallet.service.js';
 import { createTestApp, signToken } from './helpers/test-app.js';
 
 const KEYS: Record<string, string | undefined> = {
@@ -36,9 +35,8 @@ function signedWebhook(body: object, secret = KEYS.CASHFREE_SECRET_KEY!) {
 
 describe('Payments: Cashfree orders, verify, webhook', () => {
   let ctx: Awaited<ReturnType<typeof createTestApp>>;
-  let wallet: WalletService;
   const cf = new TestCashfree();
-  let popular: { id: string; priceInr: number; totalCredits: number };
+  const PRICE = 299;
   const http = () => request(ctx.app.getHttpServer());
   const auth = (t: string) => ({ Cookie: t });
 
@@ -51,11 +49,10 @@ describe('Payments: Cashfree orders, verify, webhook', () => {
   }
 
   async function order(token: string) {
-    return (await http().post('/payments/create-order').set(auth(token)).send({ packageId: popular.id }).expect(201)).body.data as {
+    return (await http().post('/subscriptions/checkout').set(auth(token)).send({ planCode: 'm1' }).expect(201)).body.data as {
       orderId: string;
       paymentSessionId: string;
       amountPaise: number;
-      credits: number;
       mode: string;
     };
   }
@@ -75,99 +72,98 @@ describe('Payments: Cashfree orders, verify, webhook', () => {
     return http().post('/payments/webhook').set('Content-Type', 'application/json').set('x-webhook-signature', sig).set('x-webhook-timestamp', ts).send(raw);
   }
 
-  const purchases = (userId: string) => ctx.prisma.creditLedger.count({ where: { userId, type: 'PURCHASE' } });
+  /** Days of Premium the user has from now, rounded. 30 = the plan was applied exactly once. */
+  async function premiumDays(token: string) {
+    const until = (await http().get('/me').set(auth(token)).expect(200)).body.data.premium?.until as string | undefined;
+    return until ? Math.round((new Date(until).getTime() - Date.now()) / 86_400_000) : 0;
+  }
 
   beforeAll(async () => {
     ctx = await createTestApp((b) => b.overrideProvider(PaymentProvider).useValue(cf));
-    wallet = ctx.app.get(WalletService);
-    const pkgs = (await http().get('/packages').expect(200)).body.data as { id: string; name: string; priceInr: number; totalCredits: number }[];
-    popular = pkgs.find((p) => p.name === 'Popular') ?? pkgs[0];
   }, 60_000);
   afterAll(async () => ctx?.close(), 60_000);
 
-  it('create-order: Cashfree order with a credits snapshot, session id for the browser, no secrets', async () => {
+  it('checkout: Cashfree order for the plan price, session id for the browser, no secrets', async () => {
     const { id, token } = await newUser();
     const o = await order(token);
-    expect(o).toMatchObject({ amountPaise: popular.priceInr * 100, credits: popular.totalCredits, mode: 'sandbox', paymentSessionId: `session_${o.orderId}` });
+    expect(o).toMatchObject({ amountPaise: PRICE * 100, planCode: 'm1', durationDays: 30, mode: 'sandbox', paymentSessionId: `session_${o.orderId}` });
     expect(o.orderId).toMatch(/^[A-Za-z0-9_-]{3,45}$/);
     expect(JSON.stringify(o)).not.toContain(KEYS.CASHFREE_SECRET_KEY);
     const sent = cf.created.at(-1)!;
-    expect(sent).toMatchObject({ orderId: o.orderId, amountPaise: popular.priceInr * 100, customerEmail: `${id}@test.pampr` });
+    expect(sent).toMatchObject({ orderId: o.orderId, amountPaise: PRICE * 100, customerEmail: `${id}@test.pampr` });
     expect(sent.returnUrl).toBe('http://localhost:3000/payment/return?order_id={order_id}');
     expect(sent.customerId).toMatch(/^[A-Za-z0-9_-]+$/);
     const row = await ctx.prisma.paymentOrder.findUnique({ where: { providerOrderId: o.orderId } });
-    expect(row).toMatchObject({ userId: id, provider: 'cashfree', status: 'CREATED', credits: popular.totalCredits });
+    expect(row).toMatchObject({ userId: id, provider: 'cashfree', status: 'CREATED', amountPaise: PRICE * 100 });
   });
 
-  it('verify: not paid yet → { paid: false }; once Cashfree reports SUCCESS → credits once', async () => {
-    const { id, token } = await newUser();
+  it('verify: not paid yet → { paid: false }; once Cashfree reports SUCCESS → Premium, once', async () => {
+    const { token } = await newUser();
     const o = await order(token);
     const pending = await http().post('/payments/verify').set(auth(token)).send({ orderId: o.orderId }).expect(200);
-    expect(pending.body.data).toMatchObject({ paid: false, balance: 0 });
+    expect(pending.body.data).toEqual({ paid: false, alreadyPaid: false });
 
     cf.paid.set(o.orderId, { paymentId: `cf_${randomUUID().slice(0, 8)}`, amountPaise: o.amountPaise });
     const ok = await http().post('/payments/verify').set(auth(token)).send({ orderId: o.orderId }).expect(200);
-    expect(ok.body.data).toMatchObject({ paid: true, credited: popular.totalCredits, balance: popular.totalCredits, alreadyPaid: false });
+    expect(ok.body.data).toEqual({ paid: true, alreadyPaid: false });
     const again = await http().post('/payments/verify').set(auth(token)).send({ orderId: o.orderId }).expect(200);
-    expect(again.body.data).toMatchObject({ paid: true, credited: 0, alreadyPaid: true });
-    expect(await purchases(id)).toBe(1);
+    expect(again.body.data).toEqual({ paid: true, alreadyPaid: true });
+    expect(await premiumDays(token)).toBe(30);
   });
 
-  it('a signed webhook credits once, even when Cashfree redelivers it 10 times', async () => {
-    const { id, token } = await newUser();
+  it('a signed webhook counts once, even when Cashfree redelivers it 10 times', async () => {
+    const { token } = await newUser();
     const o = await order(token);
     const pay = `cf_${randomUUID().slice(0, 10)}`;
     for (let i = 0; i < 10; i++) {
-      const r = await webhook('PAYMENT_SUCCESS_WEBHOOK', o.orderId, pay, popular.priceInr).expect(200);
+      const r = await webhook('PAYMENT_SUCCESS_WEBHOOK', o.orderId, pay, PRICE).expect(200);
       expect(r.body.received).toBe(true);
     }
-    expect(await wallet.getBalance(id)).toBe(popular.totalCredits);
-    expect(await purchases(id)).toBe(1);
+    expect(await premiumDays(token)).toBe(30);
     expect((await ctx.prisma.paymentOrder.findUnique({ where: { providerOrderId: o.orderId } }))?.status).toBe('PAID');
   });
 
-  it('verify + webhook racing each other credit exactly once', async () => {
-    const { id, token } = await newUser();
+  it('verify + webhook racing each other activate exactly once', async () => {
+    const { token } = await newUser();
     const o = await order(token);
     const pay = `cf_${randomUUID().slice(0, 10)}`;
     cf.paid.set(o.orderId, { paymentId: pay, amountPaise: o.amountPaise });
     const results = await Promise.all([
       http().post('/payments/verify').set(auth(token)).send({ orderId: o.orderId }),
-      webhook('PAYMENT_SUCCESS_WEBHOOK', o.orderId, pay, popular.priceInr),
+      webhook('PAYMENT_SUCCESS_WEBHOOK', o.orderId, pay, PRICE),
       http().post('/payments/verify').set(auth(token)).send({ orderId: o.orderId }),
-      webhook('PAYMENT_SUCCESS_WEBHOOK', o.orderId, pay, popular.priceInr),
+      webhook('PAYMENT_SUCCESS_WEBHOOK', o.orderId, pay, PRICE),
     ]);
     for (const r of results) expect(r.status).toBe(200);
-    expect(await wallet.getBalance(id)).toBe(popular.totalCredits);
-    expect(await purchases(id)).toBe(1);
+    expect(await premiumDays(token)).toBe(30);
   });
 
-  it('rejects bad or missing signatures and does not credit', async () => {
-    const { id, token } = await newUser();
+  it('rejects bad or missing signatures and activates nothing', async () => {
+    const { token } = await newUser();
     const o = await order(token);
-    const res = await webhook('PAYMENT_SUCCESS_WEBHOOK', o.orderId, 'cf_forged', popular.priceInr, 'wrong-secret').expect(400);
+    const res = await webhook('PAYMENT_SUCCESS_WEBHOOK', o.orderId, 'cf_forged', PRICE, 'wrong-secret').expect(400);
     expect(res.body.error.code).toBe('INVALID_SIGNATURE');
     await http().post('/payments/webhook').set('Content-Type', 'application/json').send('{"type":"PAYMENT_SUCCESS_WEBHOOK"}').expect(400);
-    expect(await wallet.getBalance(id)).toBe(0);
+    expect(await premiumDays(token)).toBe(0);
   });
 
-  it('a wrong amount credits nothing; unknown event types are acknowledged', async () => {
-    const { id, token } = await newUser();
+  it('a wrong amount activates nothing; unknown event types are acknowledged', async () => {
+    const { token } = await newUser();
     const o = await order(token);
     const r = await webhook('PAYMENT_SUCCESS_WEBHOOK', o.orderId, `cf_${randomUUID().slice(0, 10)}`, 1).expect(200);
     expect(r.body.result).toBe('AMOUNT_MISMATCH');
-    expect(await wallet.getBalance(id)).toBe(0);
-    const ig = await webhook('REFUND_STATUS_WEBHOOK', o.orderId, 'cf_y', popular.priceInr).expect(200);
+    expect(await premiumDays(token)).toBe(0);
+    const ig = await webhook('REFUND_STATUS_WEBHOOK', o.orderId, 'cf_y', PRICE).expect(200);
     expect(ig.body.result).toBe('IGNORED');
   });
 
-  it('a failed / dropped payment marks the order FAILED; a later success still credits', async () => {
-    const { id, token } = await newUser();
+  it('a failed / dropped payment marks the order FAILED; a later success still activates', async () => {
+    const { token } = await newUser();
     const o = await order(token);
-    await webhook('PAYMENT_USER_DROPPED_WEBHOOK', o.orderId, 'cf_drop', popular.priceInr).expect(200);
+    await webhook('PAYMENT_USER_DROPPED_WEBHOOK', o.orderId, 'cf_drop', PRICE).expect(200);
     expect((await ctx.prisma.paymentOrder.findUnique({ where: { providerOrderId: o.orderId } }))?.status).toBe('FAILED');
-    await webhook('PAYMENT_SUCCESS_WEBHOOK', o.orderId, `cf_${randomUUID().slice(0, 10)}`, popular.priceInr).expect(200);
-    expect(await wallet.getBalance(id)).toBe(popular.totalCredits);
+    await webhook('PAYMENT_SUCCESS_WEBHOOK', o.orderId, `cf_${randomUUID().slice(0, 10)}`, PRICE).expect(200);
+    expect(await premiumDays(token)).toBe(30);
   });
 
   it("users cannot verify someone else's order", async () => {
@@ -176,18 +172,18 @@ describe('Payments: Cashfree orders, verify, webhook', () => {
     const o = await order(a.token);
     cf.paid.set(o.orderId, { paymentId: 'cf_other', amountPaise: o.amountPaise });
     await http().post('/payments/verify').set(auth(b.token)).send({ orderId: o.orderId }).expect(404);
-    expect(await wallet.getBalance(b.id)).toBe(0);
+    expect(await premiumDays(b.token)).toBe(0);
     await http().post('/payments/verify').set(auth(b.token)).send({ orderId: 'bad id!' }).expect(422);
   });
 
-  it('without keys: config says disabled and create-order is 503 PAYMENTS_NOT_CONFIGURED', async () => {
+  it('without keys: config says disabled and checkout is 503 PAYMENTS_NOT_CONFIGURED', async () => {
     const { token } = await newUser();
-    expect((await http().get('/payments/config').expect(200)).body.data).toMatchObject({ enabled: true, provider: 'cashfree', mode: 'sandbox' });
+    expect((await http().get('/subscriptions/config').expect(200)).body.data).toMatchObject({ enabled: true, provider: 'cashfree', mode: 'sandbox' });
     const saved = KEYS.CASHFREE_SECRET_KEY;
     KEYS.CASHFREE_SECRET_KEY = undefined;
     try {
-      expect((await http().get('/payments/config').expect(200)).body.data).toMatchObject({ enabled: false, mode: null });
-      const res = await http().post('/payments/create-order').set(auth(token)).send({ packageId: popular.id }).expect(503);
+      expect((await http().get('/subscriptions/config').expect(200)).body.data).toMatchObject({ enabled: false, mode: null });
+      const res = await http().post('/subscriptions/checkout').set(auth(token)).send({ planCode: 'm1' }).expect(503);
       expect(res.body.error.code).toBe('PAYMENTS_NOT_CONFIGURED');
     } finally {
       KEYS.CASHFREE_SECRET_KEY = saved;

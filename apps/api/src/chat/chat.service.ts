@@ -4,15 +4,15 @@ import type { Response } from 'express';
 import type { z } from 'zod';
 import { AiSettingsService } from '../ai/ai-settings.service.js';
 import { AiService, type ChatMessage } from '../ai/ai.service.js';
-import { AppError, BusyError, InsufficientCreditsError } from '../common/errors.js';
+import { AppError, BusyError } from '../common/errors.js';
 import type { Env } from '../config/env.js';
 import { toCompanionProfile } from '../content/dto.js';
 import type { Companion, CompanionMedia, Message } from '../generated/prisma/client.js';
 import type { toChatMediaView } from '../media/media.dto.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LockService } from '../redis/lock.service.js';
+import { EntitlementsService } from '../subscriptions/entitlements.service.js';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
-import { WalletService } from '../wallet/wallet.service.js';
 import { ChatMediaService, type MediaCatalog } from './chat-media.service.js';
 import { MediaTagFilter } from './media-tag.js';
 import { CRISIS_INSTRUCTION, isCrisisMessage, PLATFORM_GUARDRAILS } from './safety.js';
@@ -39,9 +39,9 @@ export class ChatService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
-    private readonly wallet: WalletService,
     private readonly locks: LockService,
     private readonly subs: SubscriptionsService,
+    private readonly entitlements: EntitlementsService,
     private readonly config: ConfigService<Env, true>,
     private readonly aiSettings: AiSettingsService,
     private readonly chatMedia: ChatMediaService,
@@ -62,42 +62,38 @@ export class ChatService {
       userId,
       rows.flatMap((r) => (r.media ? [r.media] : [])),
     );
-    const [balance, mediaAllowance] = await Promise.all([this.wallet.getBalance(userId), this.chatMedia.allowance(userId)]);
+    const [allowance, freeMediaLeft] = await Promise.all([this.entitlements.messageAllowance(userId), this.entitlements.freeMediaLeft(userId)]);
     return {
       companion: toCompanionProfile(companion),
       messages: rows.reverse().map((r) => toMessageView(r, r.mediaId ? (views.get(r.mediaId) ?? null) : null)),
-      balance,
-      mediaAllowance,
+      allowance,
+      freeMediaLeft,
     };
   }
 
   /**
-   * Streams one companion reply over SSE and charges ONLY after a complete reply.
+   * Streams one companion reply over SSE. A message only counts once its reply is complete.
    *
-   * Everything that can fail cheaply (validation, lock, balance) throws BEFORE the
-   * stream starts, so clients get a normal JSON error (402 opens the purchase modal).
-   * After that, failures arrive as `event: error` and nothing is saved or charged.
+   * Everything that can fail cheaply (validation, lock, daily limit) throws BEFORE the
+   * stream starts, so clients get a normal JSON error (402 opens the Premium offer).
+   * After that, failures arrive as `event: error` and nothing is saved or counted.
    */
   async sendMessage(userId: string, companionId: string, input: z.infer<typeof sendMessageSchema>, res: Response) {
     this.ai.assertConfigured();
     const companion = await this.findCompanion(companionId);
     const receivedAt = new Date();
-    const idempotencyKey = `chat:${userId}:${input.clientMessageId}`;
 
     const lockKey = `chat:${userId}`;
     const lockToken = await this.locks.acquire(lockKey, LOCK_TTL_MS);
     if (!lockToken) throw new BusyError('Wait for the current reply to finish.');
 
     try {
-      if (await this.prisma.creditLedger.findUnique({ where: { idempotencyKey } })) {
+      const { clientMessageId } = input;
+      if (await this.prisma.message.findFirst({ where: { clientMessageId, session: { userId, companionId } }, select: { id: true } })) {
         throw new AppError('DUPLICATE_MESSAGE', 'This message was already sent.', HttpStatus.CONFLICT);
       }
-      // Premium: unlimited text messages, so no balance check and no debit.
       const premium = await this.subs.isPremium(userId);
-      if (!premium) {
-        const balance = await this.wallet.getBalance(userId);
-        if (balance < companion.messageCost) throw new InsufficientCreditsError(companion.messageCost, balance);
-      }
+      await this.entitlements.assertCanSend(userId, premium);
 
       const session = await this.prisma.chatSession.upsert({
         where: { userId_companionId: { userId, companionId } },
@@ -145,7 +141,7 @@ export class ChatService {
         }
         emit(tags.end());
       } catch (e) {
-        if (abort.signal.aborted) return; // client left: no charge, nothing saved
+        if (abort.signal.aborted) return; // client left: nothing saved or counted
         this.logger.warn(`LLM failed for companion ${companionId}: ${errorDetail(e)}`);
         send('error', errorPayload(e, 'AI_UNAVAILABLE'));
         return;
@@ -161,22 +157,14 @@ export class ChatService {
       }
 
       try {
-        const result = await this.prisma.$transaction(async (tx) => {
-          await tx.message.create({ data: { sessionId: session.id, role: 'USER', content: input.content, createdAt: receivedAt } });
-          const msg = await tx.message.create({ data: { sessionId: session.id, role: 'COMPANION', content: reply, mediaId: media?.id ?? null, createdAt: new Date() } });
-          const view = toMessageView(msg, media ? (await this.chatMedia.views(userId, [media])).get(media.id)! : null);
-          if (premium) {
-            const { creditBalance } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { creditBalance: true } });
-            return { message: view, balance: creditBalance, charged: 0 };
-          }
-          const debit = await this.wallet.debit(
-            { userId, amount: companion.messageCost, type: 'MESSAGE_SPEND', idempotencyKey, refType: 'message', refId: msg.id },
-            tx,
-          );
-          return { message: view, balance: debit.balance, charged: companion.messageCost };
+        const msg = await this.prisma.$transaction(async (tx) => {
+          await tx.message.create({ data: { sessionId: session.id, role: 'USER', content: input.content, clientMessageId, createdAt: receivedAt } });
+          return tx.message.create({ data: { sessionId: session.id, role: 'COMPANION', content: reply, mediaId: media?.id ?? null, createdAt: new Date() } });
         });
-        send('done', result);
-        void this.maybeSummarize(session.id);
+        const view = toMessageView(msg, media ? (await this.chatMedia.views(userId, [media])).get(media.id)! : null);
+        send('done', { message: view, allowance: await this.entitlements.messageAllowance(userId, premium) });
+        // Long-term memory is part of Premium; free chats remember the latest messages only.
+        if (premium) void this.maybeSummarize(session.id);
       } catch (e) {
         if (!(e instanceof AppError)) this.logger.error(`chat commit failed: ${errorDetail(e)}`);
         send('error', errorPayload(e, 'INTERNAL_ERROR'));

@@ -35,7 +35,7 @@ describe('Sign-in (Better Auth)', () => {
     const confirm = await http().get(pathOf(lastMail('verify', email).url)).expect(302);
     expect(confirm.headers.location).toBe(ORIGIN);
     const me = await http().get('/me').set('Cookie', cookie(confirm)).expect(200);
-    expect(me.body.data).toMatchObject({ email, role: 'USER', creditBalance: 0, ageConfirmed: false });
+    expect(me.body.data).toMatchObject({ email, role: 'USER', ageConfirmed: false });
 
     const signIn = await post('/sign-in/email', { email, password: PASSWORD }).expect(200);
     const raw = (signIn.headers['set-cookie'] as unknown as string[]).join();
@@ -53,10 +53,9 @@ describe('Sign-in (Better Auth)', () => {
     expect((await ctx.prisma.user.findUniqueOrThrow({ where: { email: TEST_ADMIN_EMAIL } })).role).toBe('ADMIN');
 
     const email = `${randomUUID()}@test.pampr`;
-    await post('/sign-up/email', { email, password: PASSWORD, name: 'x', role: 'ADMIN', creditBalance: 999, emailVerified: true });
+    await post('/sign-up/email', { email, password: PASSWORD, name: 'x', role: 'ADMIN', emailVerified: true });
     const row = await ctx.prisma.user.findUnique({ where: { email } });
     expect(row?.role ?? 'USER').toBe('USER');
-    expect(row?.creditBalance ?? 0).toBe(0);
     expect(row?.emailVerified ?? false).toBe(false);
   });
 

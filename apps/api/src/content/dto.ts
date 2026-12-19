@@ -1,4 +1,4 @@
-import type { Category, Companion, CreditPackage, Post } from '../generated/prisma/client.js';
+import type { Category, Companion, Post } from '../generated/prisma/client.js';
 
 /** Prisma include that loads a companion's ACTIVE categories in display order. */
 export const activeCategoriesInclude = {
@@ -49,7 +49,6 @@ export function toCompanionProfile(c: Companion & WithCategories & { _count?: { 
     ...toCompanionCard(c),
     welcomeMessage: c.welcomeMessage,
     icebreakers: c.icebreakers,
-    messageCost: c.messageCost,
     postCount: c._count?.posts ?? undefined,
   };
 }
@@ -57,34 +56,20 @@ export function toCompanionProfile(c: Companion & WithCategories & { _count?: { 
 export type PostView = ReturnType<typeof toPostView>;
 
 /**
- * mediaUrl is only ever set for FREE posts (permanent public URL) or posts the user
- * has unlocked (60s signed URL). Locked posts expose only the blurred preview.
+ * mediaUrl is the permanent public URL of a FREE post, or a short-lived signed URL of a Premium post
+ * (passed in only for Premium members). Locked posts expose only the blurred preview.
  */
-export function toPostView(p: Post, opts: { unlocked: boolean; signedUrl?: string }) {
+export function toPostView(p: Post, signedUrl?: string) {
   const free = p.visibility === 'FREE';
-  const locked = !free && !opts.unlocked;
   return {
     id: p.id,
     companionId: p.companionId,
     mediaType: p.mediaType,
     caption: p.caption,
     visibility: p.visibility,
-    unlockPrice: free ? 0 : p.unlockPrice,
-    locked,
-    unlocked: !free && opts.unlocked,
+    locked: !free && !signedUrl,
     previewUrl: p.publicMediaUrl,
-    mediaUrl: free ? p.publicMediaUrl : opts.unlocked ? (opts.signedUrl ?? null) : null,
+    mediaUrl: free ? p.publicMediaUrl : (signedUrl ?? null),
     createdAt: p.createdAt,
-  };
-}
-
-export function toPackageView(p: CreditPackage) {
-  return {
-    id: p.id,
-    name: p.name,
-    priceInr: p.priceInr,
-    baseCredits: p.baseCredits,
-    bonusCredits: p.bonusCredits,
-    totalCredits: p.baseCredits + p.bonusCredits,
   };
 }

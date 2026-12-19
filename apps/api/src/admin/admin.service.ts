@@ -6,7 +6,6 @@ import { toPostView } from '../content/dto.js';
 import { processBlurredPreview, processOriginal, processPhoto } from '../media/image-processor.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { WalletService } from '../wallet/wallet.service.js';
 import { toCategoryView } from '../content/dto.js';
 import type { Companion } from '../generated/prisma/client.js';
 import type { Tx } from '../prisma/prisma.service.js';
@@ -15,7 +14,6 @@ import type {
   categoryUpdateSchema,
   companionCreateSchema,
   companionUpdateSchema,
-  grantCreditsSchema,
   postCreateSchema,
   postUpdateSchema,
 } from './schemas.js';
@@ -41,7 +39,6 @@ export class AdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
-    private readonly wallet: WalletService,
   ) {}
 
   // ----- Companions -----
@@ -131,9 +128,8 @@ export class AdminService {
     const posts = await this.prisma.post.findMany({
       where: { companionId },
       orderBy: { createdAt: 'desc' },
-      include: { _count: { select: { unlocks: true } } },
     });
-    return posts.map(({ _count, ...p }) => ({ ...toPostView(p, { unlocked: false }), unlockCount: _count.unlocks }));
+    return posts.map((p) => toPostView(p));
   }
 
   /**
@@ -154,16 +150,16 @@ export class AdminService {
     if (input.visibility === 'FREE') {
       publicMediaUrl = await this.storage.uploadPublic(`${base}.webp`, original.buffer, original.contentType);
     } else {
-      const preview = await processBlurredPreview(file.buffer, input.visibility);
+      const preview = await processBlurredPreview(file.buffer);
       privateMediaPath = await this.storage.uploadPrivate(`${base}.webp`, original.buffer, original.contentType);
       publicMediaUrl = await this.storage.uploadPublic(`${base}-preview.webp`, preview.buffer, preview.contentType);
     }
 
     try {
       const post = await this.prisma.post.create({
-        data: { id, companionId, mediaType: 'IMAGE', caption: input.caption, visibility: input.visibility, unlockPrice: input.unlockPrice, publicMediaUrl, privateMediaPath },
+        data: { id, companionId, mediaType: 'IMAGE', caption: input.caption, visibility: input.visibility, publicMediaUrl, privateMediaPath },
       });
-      return { ...toPostView(post, { unlocked: false }), unlockCount: 0 };
+      return toPostView(post);
     } catch (e) {
       await this.storage.remove({ privatePaths: privateMediaPath ? [privateMediaPath] : [], publicUrls: [publicMediaUrl] }).catch(() => undefined);
       throw e;
@@ -175,9 +171,9 @@ export class AdminService {
     if (!post) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Post not found.' });
     const updated = await this.prisma.post.update({
       where: { id: postId },
-      data: { caption: data.caption, unlockPrice: post.visibility === 'FREE' ? undefined : data.unlockPrice },
+      data: { caption: data.caption },
     });
-    return toPostView(updated, { unlocked: false });
+    return toPostView(updated);
   }
 
   async deletePost(postId: string) {
@@ -188,22 +184,6 @@ export class AdminService {
       .remove({ privatePaths: post.privateMediaPath ? [post.privateMediaPath] : [], publicUrls: post.publicMediaUrl ? [post.publicMediaUrl] : [] })
       .catch(() => undefined);
     return { deleted: true };
-  }
-
-  // ----- Credits (testing / support) -----
-
-  async grantCredits(adminId: string, input: z.infer<typeof grantCreditsSchema>) {
-    const user = await this.prisma.user.findUnique({ where: { email: input.email } });
-    if (!user) throw new NotFoundException({ code: 'NOT_FOUND', message: 'No user with that email has signed in yet.' });
-    const res = await this.wallet.credit({
-      userId: user.id,
-      amount: input.amount,
-      type: 'ADMIN_ADJUST',
-      idempotencyKey: `admin:${adminId}:${randomUUID()}`,
-      refType: 'admin',
-      refId: adminId,
-    });
-    return { email: user.email, granted: input.amount, balance: res.balance };
   }
 }
 

@@ -15,22 +15,21 @@ import type {
   CompanionCard,
   CompanionProfile,
   CouponRedemption,
-  CreditPackage,
   Me,
-  MediaAllowance,
+  LimitSettings,
+  MessageAllowance,
   MySubscription,
   PostView,
   Quote,
   SubscriptionPlan,
-  UnlockResult,
 } from '@pampr/contracts';
 import type { CatalogModel as ApiCatalogModel } from '../ai/nanogpt-catalog.service.js';
 import type { ChatMediaService } from '../chat/chat-media.service.js';
 import type { ChatService, toMessageView } from '../chat/chat.service.js';
-import type { toCategoryView, toCompanionCard, toCompanionProfile, toPackageView, toPostView } from '../content/dto.js';
-import type { ContentService } from '../content/content.service.js';
+import type { toCategoryView, toCompanionCard, toCompanionProfile, toPostView } from '../content/dto.js';
 import type { toAdminMediaView, toChatMediaView } from '../media/media.dto.js';
 import type { CouponsService } from '../subscriptions/coupons.service.js';
+import type { EntitlementsService } from '../subscriptions/entitlements.service.js';
 import type { toPlanView } from '../subscriptions/pricing.js';
 import type { SubscriptionsService, toSubscriptionView } from '../subscriptions/subscriptions.service.js';
 import type { MeController } from '../users/me.controller.js';
@@ -48,10 +47,10 @@ export type ContractChecks = [
   Sends<Quote, Out<SubscriptionsService['quote']>>,
   Sends<MySubscription, Out<typeof toSubscriptionView>>,
   Sends<AdminSubscription[], Out<SubscriptionsService['listForAdmin']>>,
-  Sends<MediaAllowance | null, Out<SubscriptionsService['mediaAllowance']>>,
+  Sends<MessageAllowance, Out<EntitlementsService['messageAllowance']>>,
+  Sends<LimitSettings, Out<EntitlementsService['settings']>>,
   Sends<AdminCoupon[], Out<CouponsService['list']>>,
   Sends<CouponRedemption[], Out<CouponsService['redemptions']>>,
-  Sends<CreditPackage, Out<typeof toPackageView>>,
   // Chat + media
   Sends<ChatView, Out<ChatService['getChat']>>,
   Sends<ChatMessageView, Out<typeof toMessageView>>,
@@ -64,6 +63,5 @@ export type ContractChecks = [
   Sends<CompanionCard, Out<typeof toCompanionCard>>,
   Sends<CompanionProfile, Out<typeof toCompanionProfile>>,
   Sends<PostView, Out<typeof toPostView>>,
-  Sends<UnlockResult, Out<ContentService['unlock']>>,
   Sends<Me, Out<MeController['me']>>,
 ];

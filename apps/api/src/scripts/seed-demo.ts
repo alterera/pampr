@@ -12,7 +12,7 @@ import { AdminService } from '../admin/admin.service.js';
 import { AppModule } from '../app.module.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
-type Vis = 'FREE' | 'SOFT_LOCKED' | 'HARD_LOCKED';
+type Vis = 'FREE' | 'PREMIUM';
 
 const COMPANIONS = [
   {
@@ -53,18 +53,18 @@ const COMPANIONS = [
   },
 ];
 
-// 30% free / 70% locked, mix of soft and hard
-const POSTS: Array<{ v: Vis; price: number; caption: string }> = [
-  { v: 'FREE', price: 0, caption: 'Hello from my favourite spot ✨' },
-  { v: 'SOFT_LOCKED', price: 15, caption: 'Golden hour hits different' },
-  { v: 'FREE', price: 0, caption: 'Weekend mood' },
-  { v: 'SOFT_LOCKED', price: 20, caption: 'Guess where I am?' },
-  { v: 'HARD_LOCKED', price: 50, caption: 'Just for you 💌' },
-  { v: 'SOFT_LOCKED', price: 15, caption: 'New look, thoughts?' },
-  { v: 'FREE', price: 0, caption: 'Chai break' },
-  { v: 'HARD_LOCKED', price: 75, caption: 'Behind the scenes' },
-  { v: 'SOFT_LOCKED', price: 25, caption: 'Late night vibes' },
-  { v: 'HARD_LOCKED', price: 100, caption: 'Exclusive ✨' },
+// 30% free, the rest for Premium
+const POSTS: Array<{ v: Vis; caption: string }> = [
+  { v: 'FREE', caption: 'Hello from my favourite spot ✨' },
+  { v: 'PREMIUM', caption: 'Golden hour hits different' },
+  { v: 'FREE', caption: 'Weekend mood' },
+  { v: 'PREMIUM', caption: 'Guess where I am?' },
+  { v: 'PREMIUM', caption: 'Just for you 💌' },
+  { v: 'PREMIUM', caption: 'New look, thoughts?' },
+  { v: 'FREE', caption: 'Chai break' },
+  { v: 'PREMIUM', caption: 'Behind the scenes' },
+  { v: 'PREMIUM', caption: 'Late night vibes' },
+  { v: 'PREMIUM', caption: 'Exclusive ✨' },
 ];
 
 function esc(s: string) {
@@ -108,14 +108,14 @@ async function main() {
       continue;
     }
     const { colors, ...data } = c;
-    const created = await admin.createCompanion({ ...data, systemPrompt: systemPrompt(c), messageCost: 1, temperature: 0.9, topP: 0.95, maxTokens: 400, isActive: true });
+    const created = await admin.createCompanion({ ...data, systemPrompt: systemPrompt(c), temperature: 0.9, topP: 0.95, maxTokens: 400, isActive: true });
     await admin.setCompanionPhoto(created.id, 'profile', await placeholder(512, 512, colors, c.name, c.city));
     await admin.setCompanionPhoto(created.id, 'cover', await placeholder(1500, 500, [colors[2], colors[1], colors[0]], c.name, c.tags.join(' · ')));
     // Upload oldest first so the feed (newest first) starts with post #1
     for (let i = POSTS.length - 1; i >= 0; i--) {
       const p = POSTS[i];
       const shuffled = i % 2 ? colors : [colors[1], colors[2], colors[0]];
-      await admin.createPost(created.id, { caption: p.caption, visibility: p.v, unlockPrice: p.price }, await placeholder(1080, 1350, shuffled, `${c.name} #${i + 1}`, p.v.replace('_', ' ').toLowerCase()));
+      await admin.createPost(created.id, { caption: p.caption, visibility: p.v }, await placeholder(1080, 1350, shuffled, `${c.name} #${i + 1}`, p.v.toLowerCase()));
     }
     console.log(`+ ${c.name}: profile, cover and ${POSTS.length} posts`);
   }

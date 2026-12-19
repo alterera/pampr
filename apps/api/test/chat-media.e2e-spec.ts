@@ -1,7 +1,6 @@
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { AiService, type ChatMessage } from '../src/ai/ai.service.js';
-import { WalletService } from '../src/wallet/wallet.service.js';
 import { createTestApp, signToken, TEST_ADMIN_EMAIL } from './helpers/test-app.js';
 
 /** LLM stand-in that records the model it was asked for. */
@@ -46,20 +45,18 @@ function parseSse(text: string) {
 
 describe('Chat media + model selection', () => {
   let ctx: Awaited<ReturnType<typeof createTestApp>>;
-  let wallet: WalletService;
   const ai = new FakeAi();
   let companionId: string;
   let adminToken: string;
   const http = () => request(ctx.app.getHttpServer());
   const auth = (t: string) => ({ Cookie: t });
 
-  async function newUser(credits = 0) {
+  async function newUser() {
     const id = randomUUID();
     const email = `${id}@test.pampr`;
     const token = await signToken(id, email);
     await http().get('/me').set(auth(token)).expect(200);
     await http().post('/me/confirm-age').set(auth(token)).expect(200);
-    if (credits) await wallet.credit({ userId: id, amount: credits, type: 'ADMIN_ADJUST', idempotencyKey: `seed:${id}` });
     return { id, email, token };
   }
 
@@ -78,7 +75,7 @@ describe('Chat media + model selection', () => {
     return parseSse(res.body as string);
   }
 
-  async function addMedia(caption: string, opts: { isLive?: boolean; type?: 'IMAGE' | 'VIDEO'; unlockPrice?: number } = {}) {
+  async function addMedia(caption: string, opts: { isLive?: boolean; type?: 'IMAGE' | 'VIDEO' } = {}) {
     return ctx.prisma.companionMedia.create({
       data: {
         companionId,
@@ -87,7 +84,6 @@ describe('Chat media + model selection', () => {
         status: 'READY',
         caption,
         tags: [],
-        unlockPrice: opts.unlockPrice ?? 5,
         privatePath: `companions/${companionId}/media/${randomUUID()}.webp`,
         previewUrl: 'https://fake.storage/preview.webp',
         isLive: opts.isLive ?? true,
@@ -97,7 +93,6 @@ describe('Chat media + model selection', () => {
 
   beforeAll(async () => {
     ctx = await createTestApp((b) => b.overrideProvider(AiService).useValue(ai));
-    wallet = ctx.app.get(WalletService);
     adminToken = await signToken(randomUUID(), TEST_ADMIN_EMAIL);
     await http().get('/me').set(auth(adminToken)).expect(200);
     companionId = (await http().post('/admin/companions').set(auth(adminToken)).send(companionBody).expect(201)).body.data.id;
@@ -111,7 +106,7 @@ describe('Chat media + model selection', () => {
   });
 
   it('model: companion override > admin default > env fallback', async () => {
-    const { token } = await newUser(10);
+    const { token } = await newUser();
     ai.reply = ['ok'];
     await send(token, 'hi');
     expect(ai.calls.at(-1)!.model).toBeUndefined(); // AiService falls back to env LLM_MODEL
@@ -132,7 +127,7 @@ describe('Chat media + model selection', () => {
   }, 90_000);
 
   it('companion sends a live library item: tag never reaches the user, done carries a locked media view', async () => {
-    const { token } = await newUser(10);
+    const { token } = await newUser();
     const item = await addMedia('mirror selfie in a red saree');
     await addMedia('draft, not reviewed', { isLive: false });
 
@@ -147,13 +142,13 @@ describe('Chat media + model selection', () => {
     const done = events.at(-1)!;
     expect(done.event).toBe('done');
     expect(done.data.message.content).toBe('Ye lo sirf tumhare liye 😘');
-    expect(done.data.message.media).toMatchObject({ id: item.id, type: 'IMAGE', unlocked: false, unlockPrice: 5, previewUrl: expect.any(String) });
+    expect(done.data.message.media).toMatchObject({ id: item.id, type: 'IMAGE', unlocked: false, previewUrl: expect.any(String) });
     expect(JSON.stringify(done.data)).not.toContain('privatePath');
 
     // History shows it; the LLM remembers what it sent; an already-sent item isn't offered again.
     const hist = await http().get(`/chat/${companionId}`).set(auth(token)).expect(200);
     expect(hist.body.data.messages.at(-1).media.id).toBe(item.id);
-    expect(hist.body.data.mediaAllowance).toBeNull();
+    expect(hist.body.data.freeMediaLeft).toBe(1);
     ai.reply = ['aur kya? ', '[[SEND:m1]]'];
     const again = await send(token);
     expect(ai.calls.at(-1)!.messages.map((m) => m.content).join('\n')).toContain('[sent a photo: mirror selfie in a red saree]');
@@ -161,7 +156,7 @@ describe('Chat media + model selection', () => {
   });
 
   it('no catalog unless the user asks or enough replies have passed', async () => {
-    const { token } = await newUser(10);
+    const { token } = await newUser();
     await addMedia('beach photo');
     ai.reply = ['hello ', '[[SEND:m1]]'];
     const events = await send(token, 'kaise ho?');
@@ -170,69 +165,68 @@ describe('Chat media + model selection', () => {
     expect(events.at(-1)!.data.message.content).toBe('hello');
   });
 
-  it('free user: unlock costs credits once; repeat unlock is free; URL needs an unlock', async () => {
-    const { id, token } = await newUser(20);
-    const item = await addMedia('gym selfie', { unlockPrice: 7 });
-    await send(token); // 1 credit for the message
-    expect(await wallet.getBalance(id)).toBe(19);
-
-    await http().get(`/chat/media/${item.id}/url`).set(auth(token)).expect(404);
-    const u1 = await http().post(`/chat/media/${item.id}/unlock`).set(auth(token)).expect(200);
-    expect(u1.body.data).toMatchObject({ charged: 7, balance: 12, allowance: null, media: { id: item.id, unlocked: true } });
-    expect(u1.body.data.url).toContain(item.privatePath);
-    const u2 = await http().post(`/chat/media/${item.id}/unlock`).set(auth(token)).expect(200);
-    expect(u2.body.data).toMatchObject({ charged: 0, balance: 12 });
-    await http().get(`/chat/media/${item.id}/url`).set(auth(token)).expect(200);
-
-    const ledger = await ctx.prisma.creditLedger.findMany({ where: { userId: id, type: 'CHAT_MEDIA_UNLOCK' } });
-    expect(ledger.map((l) => l.amount)).toEqual([-7]);
-    const hist = await http().get(`/chat/${companionId}`).set(auth(token)).expect(200);
-    expect(hist.body.data.messages.at(-1).media.unlocked).toBe(true);
-  });
-
-  it('not enough credits → 402; media never sent to this user → 404', async () => {
-    const { token } = await newUser(1);
-    const item = await addMedia('saree photo', { unlockPrice: 5 });
-    await send(token); // spends the only credit
-    await http().post(`/chat/media/${item.id}/unlock`).set(auth(token)).expect(402);
-
-    const other = await newUser(50);
-    await http().post(`/chat/media/${item.id}/unlock`).set(auth(other.token)).expect(404);
-    const unsent = await addMedia('never sent', { isLive: false });
-    await http().post(`/chat/media/${unsent.id}/unlock`).set(auth(other.token)).expect(404);
-  });
-
-  it('Premium: monthly allowance first, then credits', async () => {
-    const { id, email, token } = await newUser(30);
-    await http().post('/admin/subscriptions/grant').set(auth(adminToken)).send({ email, planCode: 'm1' }).expect(201);
-    await http().patch('/admin/billing/media').set(auth(adminToken)).send({ premiumMonthlyMedia: 1 }).expect(200);
-    const before = await wallet.getBalance(id); // includes the Premium monthly credit grant
-
-    const a = await addMedia('photo A', { unlockPrice: 5 });
+  it('free user: one free try, then Premium; what was opened stays open', async () => {
+    const { token } = await newUser();
+    const a = await addMedia('gym selfie');
     await send(token);
-    const b = await addMedia('video B', { type: 'VIDEO', unlockPrice: 15 });
+    const b = await addMedia('video B', { type: 'VIDEO' });
     await send(token, 'ek video bhejo');
-    const me = await http().get('/me').set(auth(token)).expect(200);
-    expect(me.body.data.mediaAllowance).toEqual({ limit: 1, used: 0, remaining: 1 });
 
-    const ua = await http().post(`/chat/media/${a.id}/unlock`).set(auth(token)).expect(200);
-    expect(ua.body.data).toMatchObject({ charged: 0, allowance: { limit: 1, used: 1, remaining: 0 } });
-    expect(await wallet.getBalance(id)).toBe(before); // Premium chat is free, allowance unlock is free
+    expect((await http().get(`/chat/media/${a.id}/url`).set(auth(token)).expect(402)).body.error.code).toBe('PREMIUM_REQUIRED');
+    const u1 = await http().post(`/chat/media/${a.id}/unlock`).set(auth(token)).expect(200);
+    expect(u1.body.data).toMatchObject({ freeMediaLeft: 0, media: { id: a.id, unlocked: true } });
+    expect(u1.body.data.url).toContain(a.privatePath);
+    await http().post(`/chat/media/${a.id}/unlock`).set(auth(token)).expect(200); // idempotent
+    await http().get(`/chat/media/${a.id}/url`).set(auth(token)).expect(200);
 
-    const ub = await http().post(`/chat/media/${b.id}/unlock`).set(auth(token)).expect(200);
-    expect(ub.body.data).toMatchObject({ charged: 15, balance: before - 15, expiresIn: 900 });
-    const rows = await ctx.prisma.chatMediaUnlock.findMany({ where: { userId: id }, orderBy: { createdAt: 'asc' } });
-    expect(rows.map((r) => r.paidWith)).toEqual(['ALLOWANCE', 'CREDITS']);
-  }, 90_000);
+    expect((await http().post(`/chat/media/${b.id}/unlock`).set(auth(token)).expect(402)).body.error.code).toBe('PREMIUM_REQUIRED');
+    const hist = await http().get(`/chat/${companionId}`).set(auth(token)).expect(200);
+    expect(hist.body.data.messages.flatMap((m: { media: { unlocked: boolean } | null }) => (m.media ? [m.media.unlocked] : []))).toEqual([true, false]);
+  });
 
-  it('admin: library items need a caption and READY status to go live; paid items are archived, not deleted', async () => {
+  it('two taps at once can spend only one free try', async () => {
+    const { id, token } = await newUser();
+    const a = await addMedia('photo A');
+    await send(token);
+    const b = await addMedia('photo B');
+    await send(token);
+    const codes = (await Promise.all([a, b].map((m) => http().post(`/chat/media/${m.id}/unlock`).set(auth(token))))).map((r) => r.status);
+    expect(codes.filter((c) => c === 200)).toHaveLength(1);
+    expect(await ctx.prisma.chatMediaUnlock.count({ where: { userId: id } })).toBe(1);
+  });
+
+  it('media never sent to this user → 404, Premium or not', async () => {
+    const { token } = await newUser();
+    const item = await addMedia('saree photo');
+    await send(token);
+    const other = await newUser();
+    await http().post('/admin/subscriptions/grant').set(auth(adminToken)).send({ email: other.email, planCode: 'm1' }).expect(201);
+    await http().post(`/chat/media/${item.id}/unlock`).set(auth(other.token)).expect(404);
+    await http().get(`/chat/media/${item.id}/url`).set(auth(other.token)).expect(404);
+  });
+
+  it('Premium: everything sent is open and no free try is used; it locks again when Premium ends', async () => {
+    const { id, email, token } = await newUser();
+    const sub = (await http().post('/admin/subscriptions/grant').set(auth(adminToken)).send({ email, planCode: 'm1' }).expect(201)).body.data;
+    const a = await addMedia('photo A');
+    const done = (await send(token)).at(-1)!;
+    expect(done.data.message.media).toMatchObject({ id: a.id, unlocked: true });
+    await http().get(`/chat/media/${a.id}/url`).set(auth(token)).expect(200);
+    await http().post(`/chat/media/${a.id}/unlock`).set(auth(token)).expect(200);
+    expect(await ctx.prisma.chatMediaUnlock.count({ where: { userId: id } })).toBe(0);
+
+    await http().post(`/admin/subscriptions/${sub.id}/revoke`).set(auth(adminToken)).expect(201);
+    await http().get(`/chat/media/${a.id}/url`).set(auth(token)).expect(402);
+  });
+
+  it('admin: library items need a caption and READY status to go live; opened items are archived, not deleted', async () => {
     const draft = await addMedia('', { isLive: false });
     await http().patch(`/admin/media/${draft.id}`).set(auth(adminToken)).send({ isLive: true }).expect(422);
     const ok = await http().patch(`/admin/media/${draft.id}`).set(auth(adminToken)).send({ isLive: true, caption: 'sunset selfie' }).expect(200);
     expect(ok.body.data).toMatchObject({ isLive: true, caption: 'sunset selfie', status: 'READY' });
 
     const gen = await ctx.prisma.companionMedia.create({
-      data: { companionId, type: 'VIDEO', source: 'GENERATED', status: 'GENERATING', caption: 'x', tags: [], unlockPrice: 15 },
+      data: { companionId, type: 'VIDEO', source: 'GENERATED', status: 'GENERATING', caption: 'x', tags: [] },
     });
     await http().patch(`/admin/media/${gen.id}`).set(auth(adminToken)).send({ isLive: true }).expect(422);
 
@@ -240,13 +234,13 @@ describe('Chat media + model selection', () => {
     expect(list.body.data.length).toBeGreaterThan(0);
 
     await ctx.prisma.companionMedia.updateMany({ where: { companionId }, data: { isLive: false } });
-    const { token } = await newUser(20);
-    const paid = await addMedia('paid one');
+    const { token } = await newUser();
+    const opened = await addMedia('opened one');
     await send(token);
-    await http().post(`/chat/media/${paid.id}/unlock`).set(auth(token)).expect(200);
-    const del = await http().delete(`/admin/media/${paid.id}`).set(auth(adminToken)).expect(200);
+    await http().post(`/chat/media/${opened.id}/unlock`).set(auth(token)).expect(200);
+    const del = await http().delete(`/admin/media/${opened.id}`).set(auth(adminToken)).expect(200);
     expect(del.body.data).toEqual({ deleted: false, archived: true });
-    await http().get(`/chat/media/${paid.id}/url`).set(auth(token)).expect(200); // buyer keeps access
+    await http().get(`/chat/media/${opened.id}/url`).set(auth(token)).expect(200); // they keep access
 
     const del2 = await http().delete(`/admin/media/${gen.id}`).set(auth(adminToken)).expect(200);
     expect(del2.body.data).toEqual({ deleted: true, archived: false });

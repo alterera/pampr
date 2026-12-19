@@ -1,26 +1,29 @@
 import type { Coupon, SubscriptionPlan } from '../generated/prisma/client.js';
 
-export const PLAN_CODES = ['m1', 'm3', 'm6', 'm12'] as const;
+export const PLAN_CODES = ['d7', 'm1', 'm3'] as const;
 export type PlanCode = (typeof PLAN_CODES)[number];
 
 /** Lowest amount any first charge can reach after a promo (₹). */
 export const MIN_CHARGE_INR = 1;
 
-export const planLabel = (months: number) => (months === 1 ? '1 Month' : `${months} Months`);
+const LABELS: Record<PlanCode, string> = { d7: '7 days', m1: '1 month', m3: '3 months' };
 
-/** Public view of a plan. Discount and per-month price are derived so the "% off" is always true. */
-export function toPlanView(p: SubscriptionPlan, basePriceInr: number) {
-  const listPriceInr = basePriceInr * p.intervalMonths;
+/**
+ * Public view of a plan. "% off" compares it with buying the 1-month plan for the same number of days,
+ * so it is always true, and it is 0 for anything that isn't cheaper per day.
+ */
+export function toPlanView(p: SubscriptionPlan, month: Pick<SubscriptionPlan, 'priceInr' | 'durationDays'>) {
+  const code = p.code as PlanCode; // the DB only holds PLAN_CODES
+  const listPriceInr = Math.max(p.priceInr, Math.round((month.priceInr / month.durationDays) * p.durationDays));
   return {
-    code: p.code as PlanCode, // the DB only holds PLAN_CODES
-    label: planLabel(p.intervalMonths),
-    intervalMonths: p.intervalMonths,
+    code,
+    label: LABELS[code],
+    durationDays: p.durationDays,
     priceInr: p.priceInr,
     listPriceInr,
-    perMonthInr: Math.round(p.priceInr / p.intervalMonths),
-    discountPct: Math.max(0, Math.round((1 - p.priceInr / listPriceInr) * 100)),
+    perDayInr: Math.ceil(p.priceInr / p.durationDays),
+    discountPct: Math.floor((1 - p.priceInr / listPriceInr) * 100),
     badge: p.badge,
-    monthlyCredits: p.monthlyCredits,
     isActive: p.isActive,
   };
 }
@@ -36,13 +39,4 @@ export function couponDiscount(c: Pick<Coupon, 'type' | 'value' | 'maxDiscountIn
 /** Codes are case- and whitespace-insensitive; stored uppercase. */
 export const normalizeCode = (raw: string) => raw.replace(/\s+/g, '').toUpperCase();
 
-/** Adds calendar months in UTC, clamping to the last day (Jan 31 + 1 month = Feb 28/29). */
-export function addMonths(d: Date, months: number): Date {
-  const r = new Date(d);
-  const day = r.getUTCDate();
-  r.setUTCDate(1);
-  r.setUTCMonth(r.getUTCMonth() + months);
-  const last = new Date(Date.UTC(r.getUTCFullYear(), r.getUTCMonth() + 1, 0)).getUTCDate();
-  r.setUTCDate(Math.min(day, last));
-  return r;
-}
+export const addDays = (d: Date, days: number) => new Date(d.getTime() + days * 86_400_000);

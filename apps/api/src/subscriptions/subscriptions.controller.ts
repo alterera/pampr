@@ -24,8 +24,7 @@ export class SubscriptionsController {
   }
 
   @Get('me')
-  async me(@CurrentUser() user: AuthUser) {
-    await this.subs.ensureMonthlyGrant(user.id);
+  me(@CurrentUser() user: AuthUser) {
     return this.subs.getMine(user.id);
   }
 }

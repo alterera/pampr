@@ -4,7 +4,6 @@ import { AppError } from '../common/errors.js';
 import type { CompanionMedia } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
 import { processBlurredPreview } from './image-processor.js';
 import { MediaGenerationService, type GenerateImagesInput, type GenerateVideoInput } from './media-generation.service.js';
 import { toAdminMediaView } from './media.dto.js';
@@ -22,7 +21,6 @@ export interface UploadedFile {
 export interface MediaPatch {
   caption?: string;
   tags?: string[];
-  unlockPrice?: number;
   isLive?: boolean;
 }
 
@@ -35,7 +33,6 @@ export class MediaLibraryService {
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly gen: MediaGenerationService,
-    private readonly subs: SubscriptionsService,
   ) {}
 
   async list(companionId: string) {
@@ -53,15 +50,14 @@ export class MediaLibraryService {
     return this.view(row.id);
   }
 
-  async upload(companionId: string, meta: { caption: string; tags: string[]; unlockPrice?: number }, file: UploadedFile, poster?: UploadedFile) {
+  async upload(companionId: string, meta: { caption: string; tags: string[] }, file: UploadedFile, poster?: UploadedFile) {
     await this.companion(companionId);
-    const prices = await this.subs.mediaBilling();
     const id = randomUUID();
 
     if (file.mimetype.startsWith('image/')) {
       const stored = await this.gen.storeImage(companionId, id, file.buffer);
       await this.prisma.companionMedia.create({
-        data: { id, companionId, type: 'IMAGE', source: 'UPLOAD', status: 'READY', caption: meta.caption, tags: meta.tags, unlockPrice: meta.unlockPrice ?? prices.defaultImageUnlockPrice, ...stored },
+        data: { id, companionId, type: 'IMAGE', source: 'UPLOAD', status: 'READY', caption: meta.caption, tags: meta.tags, ...stored },
       });
       return this.view(id);
     }
@@ -72,11 +68,11 @@ export class MediaLibraryService {
     const privatePath = await this.storage.uploadPrivate(`${base}.${ext}`, file.buffer, file.mimetype);
     let previewUrl: string | null = null;
     if (poster?.buffer?.length) {
-      const preview = await processBlurredPreview(poster.buffer, 'HARD_LOCKED');
+      const preview = await processBlurredPreview(poster.buffer);
       previewUrl = await this.storage.uploadPublic(`${base}-preview.webp`, preview.buffer, preview.contentType);
     }
     await this.prisma.companionMedia.create({
-      data: { id, companionId, type: 'VIDEO', source: 'UPLOAD', status: 'READY', caption: meta.caption, tags: meta.tags, unlockPrice: meta.unlockPrice ?? prices.defaultVideoUnlockPrice, privatePath, previewUrl },
+      data: { id, companionId, type: 'VIDEO', source: 'UPLOAD', status: 'READY', caption: meta.caption, tags: meta.tags, privatePath, previewUrl },
     });
     return this.view(id);
   }
@@ -103,7 +99,7 @@ export class MediaLibraryService {
     return this.view(id);
   }
 
-  /** Hard delete, unless a user has paid for it: then it's only taken offline so they keep access. */
+  /** Hard delete, unless a user has opened it with a free try: then it's only taken offline so they keep access. */
   async remove(id: string) {
     const row = await this.prisma.companionMedia.findUnique({ where: { id }, include: withCounts });
     if (!row) throw notFound();

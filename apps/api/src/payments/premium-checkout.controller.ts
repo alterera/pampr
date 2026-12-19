@@ -5,7 +5,7 @@ import { checkoutSchema } from '../subscriptions/schemas.js';
 import { PaymentsService } from './payments.service.js';
 
 /**
- * Premium checkout = a one-time Cashfree order, the same flow as credit packs
+ * Premium checkout = a one-time Cashfree order
  * (browser popup → POST /payments/verify, or the webhook). No auto-renewal.
  * Lives in the payments module so subscriptions never depends on payments.
  */

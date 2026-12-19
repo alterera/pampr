@@ -14,24 +14,12 @@ enum Role {
 
 enum PostVisibility {
   FREE
-  SOFT_LOCKED
-  HARD_LOCKED
+  PREMIUM
 }
 
 enum MediaType {
   IMAGE
   VIDEO
-}
-
-enum LedgerType {
-  PURCHASE
-  BONUS
-  MESSAGE_SPEND
-  POST_UNLOCK
-  REFUND
-  ADMIN_ADJUST
-  SUBSCRIPTION_GRANT
-  CHAT_MEDIA_UNLOCK
 }
 
 enum MediaSource {
@@ -43,11 +31,6 @@ enum MediaStatus {
   GENERATING // video job running at the provider
   READY
   FAILED
-}
-
-enum MediaPaidWith {
-  ALLOWANCE // Premium monthly media allowance
-  CREDITS
 }
 
 enum SubscriptionStatus {
@@ -88,13 +71,10 @@ model User {
   emailVerified  Boolean   @default(false)
   image          String?
   role           Role      @default(USER)
-  creditBalance  Int       @default(0) // cache; ledger is source of truth
   ageConfirmedAt DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  ledger        CreditLedger[]
-  unlocks       PostUnlock[]
   chatSessions  ChatSession[]
   orders        PaymentOrder[]
   subscriptions Subscription[]
@@ -175,7 +155,6 @@ model Companion {
   referenceSheetUrl String?
   welcomeMessage    String
   icebreakers       String[] // exactly 3
-  messageCost       Int      @default(1)
   temperature       Float    @default(0.9)
   topP              Float    @default(0.95)
   maxTokens         Int      @default(400)
@@ -227,81 +206,31 @@ model Post {
   mediaType        MediaType
   caption          String         @default("")
   visibility       PostVisibility
-  unlockPrice      Int            @default(0)
   privateMediaPath String? // original, private bucket (locked posts)
   publicMediaUrl   String? // free media or blurred thumbnail
   createdAt        DateTime       @default(now())
 
-  companion Companion    @relation(fields: [companionId], references: [id], onDelete: Cascade)
-  unlocks   PostUnlock[]
+  companion Companion @relation(fields: [companionId], references: [id], onDelete: Cascade)
 
   @@index([companionId, createdAt])
   @@map("posts")
 }
 
-model PostUnlock {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @db.Uuid
-  postId    String   @db.Uuid
-  createdAt DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, postId])
-  @@map("post_unlocks")
-}
-
-// Append-only. Never UPDATE or DELETE rows.
-model CreditLedger {
-  id             String     @id @default(uuid()) @db.Uuid
-  userId         String     @db.Uuid
-  type           LedgerType
-  amount         Int // signed: + credit, - debit
-  balanceAfter   Int
-  idempotencyKey String     @unique
-  refType        String?
-  refId          String?
-  createdAt      DateTime   @default(now())
-
-  user User @relation(fields: [userId], references: [id])
-
-  @@index([userId, createdAt])
-  @@map("credit_ledger")
-}
-
-model CreditPackage {
-  id           String  @id @default(uuid()) @db.Uuid
-  name         String  @unique
-  priceInr     Int // rupees
-  baseCredits  Int
-  bonusCredits Int
-  isActive     Boolean @default(true)
-  sortOrder    Int     @default(0)
-
-  orders PaymentOrder[]
-
-  @@map("credit_packages")
-}
-
 model PaymentOrder {
   id                String        @id @default(uuid()) @db.Uuid
   userId            String        @db.Uuid
-  // Exactly one of packageId (credit pack) / subscriptionId (one-time Premium purchase) is set.
-  packageId         String?       @db.Uuid
+  // Null only on old credit-pack orders, kept as payment records.
   subscriptionId    String?       @unique @db.Uuid
   provider          String        @default("cashfree")
   providerOrderId   String        @unique
   providerPaymentId String?       @unique
   amountPaise       Int
-  credits           Int // total credits snapshot at order time (0 for Premium orders)
   status            PaymentStatus @default(CREATED)
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  user         User           @relation(fields: [userId], references: [id])
-  package      CreditPackage? @relation(fields: [packageId], references: [id])
-  subscription Subscription?  @relation(fields: [subscriptionId], references: [id])
+  user         User          @relation(fields: [userId], references: [id])
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
 
   @@map("payment_orders")
 }
@@ -323,29 +252,31 @@ model ChatSession {
 }
 
 model Message {
-  id        String      @id @default(uuid()) @db.Uuid
-  sessionId String      @db.Uuid
-  role      MessageRole
-  content   String
-  mediaId   String?     @db.Uuid // photo/video the companion sent with this message
-  createdAt DateTime    @default(now())
+  id              String      @id @default(uuid()) @db.Uuid
+  sessionId       String      @db.Uuid
+  role            MessageRole
+  content         String
+  mediaId         String?     @db.Uuid // photo/video the companion sent with this message
+  clientMessageId String?     @db.Uuid // USER messages: a retry with the same id is refused
+  createdAt       DateTime    @default(now())
 
   session ChatSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   media   CompanionMedia? @relation(fields: [mediaId], references: [id], onDelete: SetNull)
 
+  @@unique([sessionId, clientMessageId])
   @@index([sessionId, createdAt])
   @@index([mediaId])
   @@map("messages")
 }
 
-// Singleton (id = 1). basePriceInr is the 1-month price; longer plans are priced by admin.
+// Singleton (id = 1). What free and Premium users get per day (India time). Edited in Admin.
 model BillingSettings {
-  id                      Int      @id @default(1)
-  basePriceInr            Int      @default(369)
-  premiumMonthlyMedia     Int      @default(20) // chat media unlocks included per Premium month
-  defaultImageUnlockPrice Int      @default(5)
-  defaultVideoUnlockPrice Int      @default(15)
-  updatedAt               DateTime @updatedAt
+  id                   Int      @id @default(1)
+  freeFirstDayMessages Int      @default(40)
+  freeDailyMessages    Int      @default(10)
+  premiumDailyMessages Int      @default(300) // fair use
+  freeMediaTrial       Int      @default(1) // chat photos/videos a free user can open, ever
+  updatedAt            DateTime @updatedAt
 
   @@map("billing_settings")
 }
@@ -371,7 +302,6 @@ model CompanionMedia {
   status        MediaStatus @default(READY)
   caption       String      @default("") // what it shows: the LLM picks by this, users see it
   tags          String[]
-  unlockPrice   Int
   privatePath   String? // original, private bucket
   previewUrl    String? // blurred preview / video poster, public bucket
   prompt        String?
@@ -393,32 +323,28 @@ model CompanionMedia {
 }
 
 model ChatMediaUnlock {
-  id        String        @id @default(uuid()) @db.Uuid
-  userId    String        @db.Uuid
-  mediaId   String        @db.Uuid
-  paidWith  MediaPaidWith
-  credits   Int           @default(0)
-  createdAt DateTime      @default(now())
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  mediaId   String   @db.Uuid
+  createdAt DateTime @default(now())
 
   user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   media CompanionMedia @relation(fields: [mediaId], references: [id], onDelete: Cascade)
 
   @@unique([userId, mediaId])
-  @@index([userId, paidWith, createdAt])
   @@index([mediaId])
   @@map("chat_media_unlocks")
 }
 
-// Exactly four rows (m1, m3, m6, m12), created by migration. Discount % is derived, never stored.
+// Exactly three rows (d7, m1, m3), created by migration. Discount % is derived, never stored.
 model SubscriptionPlan {
-  id             String  @id @default(uuid()) @db.Uuid
-  code           String  @unique // m1 | m3 | m6 | m12
-  intervalMonths Int
-  priceInr       Int // charged per billing cycle; m1 always equals basePriceInr
-  monthlyCredits Int     @default(100)
-  badge          String?
-  isActive       Boolean @default(true)
-  sortOrder      Int     @default(0)
+  id           String  @id @default(uuid()) @db.Uuid
+  code         String  @unique // d7 | m1 | m3
+  durationDays Int
+  priceInr     Int // one-time price for the whole period
+  badge        String?
+  isActive     Boolean @default(true)
+  sortOrder    Int     @default(0)
 
   subscriptions Subscription[]
 
@@ -429,7 +355,7 @@ model Subscription {
   id                 String             @id @default(uuid()) @db.Uuid
   userId             String             @db.Uuid
   planId             String             @db.Uuid
-  // One-time purchase of N months (no auto-renewal): PENDING until paid, ACTIVE until currentPeriodEnd.
+  // One-time purchase of N days (no auto-renewal): PENDING until paid, ACTIVE until currentPeriodEnd.
   provider           String // cashfree | manual
   status             SubscriptionStatus @default(PENDING)
   // Price snapshot at checkout: later admin edits never change what this purchase cost.

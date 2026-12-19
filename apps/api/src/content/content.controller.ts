@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentUser, Public, RequireAgeConfirmed, type AuthUser } from '../auth/decorators.js';
 import { parseInput } from '../common/validation.js';
@@ -31,26 +31,15 @@ export class ContentController {
     return this.content.getCompanion(id);
   }
 
+  @RequireAgeConfirmed()
   @Get('companions/:id/posts')
   posts(@Param('id', uuid) id: string, @CurrentUser() user: AuthUser) {
     return this.content.listPosts(id, user.id);
   }
 
+  @RequireAgeConfirmed()
   @Get('posts/:id/media')
   media(@Param('id', uuid) id: string, @CurrentUser() user: AuthUser) {
     return this.content.getPostMedia(id, user.id);
-  }
-
-  @RequireAgeConfirmed()
-  @Post('posts/:id/unlock')
-  @HttpCode(200)
-  unlock(@Param('id', uuid) id: string, @CurrentUser() user: AuthUser) {
-    return this.content.unlock(id, user.id);
-  }
-
-  @Public()
-  @Get('packages')
-  packages() {
-    return this.content.listPackages();
   }
 }

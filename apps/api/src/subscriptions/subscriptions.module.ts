@@ -1,14 +1,13 @@
 import { Module } from '@nestjs/common';
-import { WalletModule } from '../wallet/wallet.module.js';
 import { CouponsService } from './coupons.service.js';
+import { EntitlementsService } from './entitlements.service.js';
 import { PromoService } from './promo.service.js';
 import { SubscriptionsController } from './subscriptions.controller.js';
 import { SubscriptionsService } from './subscriptions.service.js';
 
 @Module({
-  imports: [WalletModule],
   controllers: [SubscriptionsController],
-  providers: [SubscriptionsService, PromoService, CouponsService],
-  exports: [SubscriptionsService, CouponsService],
+  providers: [SubscriptionsService, EntitlementsService, PromoService, CouponsService],
+  exports: [SubscriptionsService, EntitlementsService, CouponsService],
 })
 export class SubscriptionsModule {}
