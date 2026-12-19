@@ -17,6 +17,17 @@ enum PostVisibility {
   PREMIUM
 }
 
+enum PostKind {
+  POST
+  STORY // shows for 24 hours after publishAt
+}
+
+enum InterestedIn {
+  WOMEN
+  MEN
+  EVERYONE
+}
+
 enum MediaType {
   IMAGE
   VIDEO
@@ -65,21 +76,28 @@ enum MessageRole {
 
 // App user and Better Auth's "user" model in one table
 model User {
-  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email          String    @unique
-  name           String    @default("")
-  emailVerified  Boolean   @default(false)
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email          String        @unique
+  name           String        @default("")
+  emailVerified  Boolean       @default(false)
   image          String?
-  role           Role      @default(USER)
+  role           Role          @default(USER)
   ageConfirmedAt DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  interestedIn   InterestedIn? // null = hasn't picked yet (first visit)
+  allowPings     Boolean       @default(true) // companions may write first
+  pingedAt       DateTime? // last time one did
+  pingAnswered   Boolean       @default(true)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   chatSessions  ChatSession[]
   orders        PaymentOrder[]
   subscriptions Subscription[]
   redemptions   CouponRedemption[]
   mediaUnlocks  ChatMediaUnlock[]
+  follows       Follow[]
+  likes         PostLike[]
+  reports       Report[]
   authSessions  AuthSession[]
   authAccounts  AuthAccount[]
 
@@ -167,6 +185,8 @@ model Companion {
   chatSessions ChatSession[]
   categories   CompanionCategory[]
   media        CompanionMedia[]
+  follows      Follow[]
+  reports      Report[]
 
   @@map("companions")
 }
@@ -208,12 +228,74 @@ model Post {
   visibility       PostVisibility
   privateMediaPath String? // original, private bucket (locked posts)
   publicMediaUrl   String? // free media or blurred thumbnail
+  kind             PostKind       @default(POST)
+  description      String         @default("") // what it shows: alt text, and what the companion knows about it
+  posterUrl        String? // videos: blurred still, public
+  publishAt        DateTime       @default(now())
+  isApproved       Boolean        @default(true) // planned drafts wait for an admin
+  sourceMediaId    String?        @db.Uuid // library item it was posted from
   createdAt        DateTime       @default(now())
 
+  companion   Companion       @relation(fields: [companionId], references: [id], onDelete: Cascade)
+  sourceMedia CompanionMedia? @relation(fields: [sourceMediaId], references: [id], onDelete: SetNull)
+  likes       PostLike[]
+  replies     Message[]
+  reports     Report[]
+
+  @@index([companionId, publishAt])
+  @@index([sourceMediaId])
+  @@map("posts")
+}
+
+model Follow {
+  userId      String   @db.Uuid
+  companionId String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   companion Companion @relation(fields: [companionId], references: [id], onDelete: Cascade)
 
-  @@index([companionId, createdAt])
-  @@map("posts")
+  @@id([userId, companionId])
+  @@index([companionId])
+  @@map("follows")
+}
+
+model PostLike {
+  userId    String   @db.Uuid
+  postId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@index([postId])
+  @@map("post_likes")
+}
+
+// A user flagged a post, a message or a companion.
+model Report {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  companionId String    @db.Uuid
+  postId      String?   @db.Uuid
+  messageId   String?   @db.Uuid
+  reason      String // UNDERAGE | ILLEGAL | REAL_PERSON | HARMFUL | OTHER
+  details     String    @default("")
+  resolvedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companion Companion @relation(fields: [companionId], references: [id], onDelete: Cascade)
+  post      Post?     @relation(fields: [postId], references: [id], onDelete: SetNull)
+  message   Message?  @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@index([resolvedAt, createdAt])
+  @@index([userId])
+  @@index([companionId])
+  @@index([postId])
+  @@index([messageId])
+  @@map("reports")
 }
 
 model PaymentOrder {
@@ -241,6 +323,7 @@ model ChatSession {
   companionId    String    @db.Uuid
   summary        String    @default("") // rolling memory summary
   summarizedUpTo DateTime?
+  unread         Int       @default(0) // messages the companion sent first that the user hasn't opened
   createdAt      DateTime  @default(now())
 
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -258,14 +341,18 @@ model Message {
   content         String
   mediaId         String?     @db.Uuid // photo/video the companion sent with this message
   clientMessageId String?     @db.Uuid // USER messages: a retry with the same id is refused
+  replyToPostId   String?     @db.Uuid // USER messages: the post or story being answered
   createdAt       DateTime    @default(now())
 
   session ChatSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   media   CompanionMedia? @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  replyTo Post?           @relation(fields: [replyToPostId], references: [id], onDelete: SetNull)
+  reports Report[]
 
   @@unique([sessionId, clientMessageId])
   @@index([sessionId, createdAt])
   @@index([mediaId])
+  @@index([replyToPostId])
   @@map("messages")
 }
 
@@ -276,6 +363,7 @@ model BillingSettings {
   freeDailyMessages    Int      @default(10)
   premiumDailyMessages Int      @default(300) // fair use
   freeMediaTrial       Int      @default(1) // chat photos/videos a free user can open, ever
+  companionsWriteFirst Boolean  @default(true) // see chat/first-message.service.ts
   updatedAt            DateTime @updatedAt
 
   @@map("billing_settings")
@@ -316,6 +404,7 @@ model CompanionMedia {
   companion Companion         @relation(fields: [companionId], references: [id], onDelete: Cascade)
   messages  Message[]
   unlocks   ChatMediaUnlock[]
+  posts     Post[]
 
   @@index([companionId, isLive, status])
   @@index([status])

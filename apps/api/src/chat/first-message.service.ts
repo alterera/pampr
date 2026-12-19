@@ -1,0 +1,114 @@
+import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { AiSettingsService } from '../ai/ai-settings.service.js';
+import { AiService } from '../ai/ai.service.js';
+import type { Env } from '../config/env.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { EntitlementsService, startOfIstDay } from '../subscriptions/entitlements.service.js';
+import { PLATFORM_GUARDRAILS } from './safety.js';
+
+const EVERY_MS = 10 * 60_000;
+const BATCH = 10;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+/** Evenings in India, when people have time to answer. */
+const FROM_HOUR = 18;
+const TO_HOUR = 22;
+
+/**
+ * A followed companion writes first: at most one message a day per user, only if the last one was answered,
+ * only to people who used the app this week, and never to someone who turned it off.
+ */
+@Injectable()
+export class FirstMessageService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(FirstMessageService.name);
+  private timer: NodeJS.Timeout | null = null;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ai: AiService,
+    private readonly aiSettings: AiSettingsService,
+    private readonly entitlements: EntitlementsService,
+    private readonly config: ConfigService<Env, true>,
+  ) {}
+
+  onModuleInit() {
+    if (this.config.get('NODE_ENV', { infer: true }) === 'test') return;
+    this.timer = setInterval(() => {
+      const hour = (Date.now() - startOfIstDay().getTime()) / HOUR_MS;
+      if (hour >= FROM_HOUR && hour < TO_HOUR) void this.run().catch((e: unknown) => this.logger.error(String(e)));
+    }, EVERY_MS);
+    this.timer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  /** One small batch. Returns how many messages were written. */
+  async run(now = new Date()): Promise<number> {
+    if (!this.ai.configured || !(await this.entitlements.settings()).companionsWriteFirst) return 0;
+    const week = new Date(now.getTime() - 7 * DAY_MS);
+    const due: Prisma.UserWhereInput = {
+      allowPings: true,
+      pingAnswered: true,
+      ageConfirmedAt: { not: null },
+      OR: [{ pingedAt: null }, { pingedAt: { lt: startOfIstDay(now) } }],
+    };
+    const wroteSince = (since: Date): Prisma.UserWhereInput => ({ chatSessions: { some: { messages: { some: { role: 'USER', createdAt: { gte: since } } } } } });
+    const users = await this.prisma.user.findMany({
+      where: {
+        AND: [
+          due,
+          { follows: { some: { companion: { isActive: true } } } },
+          { OR: [wroteSince(week), { follows: { some: { createdAt: { gte: week } } } }] },
+          { NOT: wroteSince(new Date(now.getTime() - 2 * HOUR_MS)) }, // they are here already
+        ],
+      },
+      select: { id: true, follows: { where: { companion: { isActive: true } }, select: { companionId: true } } },
+      take: BATCH,
+    });
+
+    let written = 0;
+    for (const u of users) {
+      // Claim the user first, so two API instances can't both write.
+      const claimed = await this.prisma.user.updateMany({ where: { AND: [{ id: u.id }, due] }, data: { pingedAt: now, pingAnswered: false } });
+      if (!claimed.count) continue;
+      try {
+        await this.write(u.id, u.follows[Math.floor(Math.random() * u.follows.length)].companionId);
+        written++;
+      } catch (e) {
+        this.logger.warn(`first message failed: ${e instanceof Error ? e.message : String(e)}`);
+        await this.prisma.user.update({ where: { id: u.id }, data: { pingAnswered: true } }); // try again tomorrow
+      }
+    }
+    return written;
+  }
+
+  private async write(userId: string, companionId: string) {
+    const c = await this.prisma.companion.findUniqueOrThrow({ where: { id: companionId } });
+    const session = await this.prisma.chatSession.upsert({ where: { userId_companionId: { userId, companionId } }, create: { userId, companionId }, update: {} });
+    const recent = await this.prisma.message.findMany({ where: { sessionId: session.id }, orderBy: { createdAt: 'desc' }, take: 8 });
+    const history = recent
+      .reverse()
+      .map((m) => `${m.role === 'USER' ? 'User' : c.name}: ${m.content}`)
+      .join('\n');
+    const text = await this.ai.complete(
+      [
+        { role: 'system', content: `${PLATFORM_GUARDRAILS}\n\n--- Your character ---\n${c.systemPrompt}${session.summary ? `\n\n--- What you remember ---\n${session.summary}` : ''}` },
+        {
+          role: 'user',
+          content: `${history ? `Your last messages with this user:\n${history}\n\n` : ''}It is evening and they are not online. Send them one short text (under 20 words) that makes them want to answer: something from your day, or about what you talked about. Flirty is fine, nothing explicit. Don't guilt them for being away. Write only the message.`,
+        },
+      ],
+      { model: await this.aiSettings.chatModelFor(c), temperature: c.temperature, maxTokens: 80 },
+    );
+    const content = text.replace(/\[\[.*?\]\]/g, '').trim().replace(/^["“]|["”]$/g, '');
+    if (!content) throw new Error('empty message');
+    await this.prisma.$transaction([
+      this.prisma.message.create({ data: { sessionId: session.id, role: 'COMPANION', content } }),
+      this.prisma.chatSession.update({ where: { id: session.id }, data: { unread: { increment: 1 } } }),
+    ]);
+  }
+}

@@ -7,7 +7,7 @@ import { AiService, type ChatMessage } from '../ai/ai.service.js';
 import { AppError, BusyError } from '../common/errors.js';
 import type { Env } from '../config/env.js';
 import { toCompanionProfile } from '../content/dto.js';
-import type { Companion, CompanionMedia, Message } from '../generated/prisma/client.js';
+import type { Companion, CompanionMedia, Message, Post } from '../generated/prisma/client.js';
 import type { toChatMediaView } from '../media/media.dto.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LockService } from '../redis/lock.service.js';
@@ -26,9 +26,14 @@ const HISTORY_PAGE = 50;
 /** One message in flight per user; generous so a slow model never loses the lock mid-stream. */
 const LOCK_TTL_MS = 120_000;
 
-export function toMessageView(m: Message, media: ReturnType<typeof toChatMediaView> | null = null) {
+/** The post a message answers. The preview is public: the photo itself, or its blurred version. */
+function toReplyView(p: Post) {
+  return { id: p.id, kind: p.kind, caption: p.caption, previewUrl: p.posterUrl ?? p.publicMediaUrl };
+}
+
+export function toMessageView(m: Message & { replyTo?: Post | null }, media: ReturnType<typeof toChatMediaView> | null = null) {
   // SYSTEM rows are never sent to users (getChat filters them out).
-  return { id: m.id, role: m.role as 'USER' | 'COMPANION', content: m.content, createdAt: m.createdAt, media };
+  return { id: m.id, role: m.role as 'USER' | 'COMPANION', content: m.content, createdAt: m.createdAt, media, replyTo: m.replyTo ? toReplyView(m.replyTo) : null };
 }
 
 @Injectable()
@@ -47,6 +52,29 @@ export class ChatService {
     private readonly chatMedia: ChatMediaService,
   ) {}
 
+  /** Every chat the user has, latest first. */
+  async inbox(userId: string) {
+    const sessions = await this.prisma.chatSession.findMany({
+      where: { userId, companion: { isActive: true }, messages: { some: {} } },
+      include: { companion: { select: { id: true, name: true, profilePhotoUrl: true } }, messages: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, include: { media: { select: { type: true } } } } },
+    });
+    return sessions
+      .map((s) => {
+        const last = s.messages[0];
+        return {
+          companion: s.companion,
+          unread: s.unread,
+          lastMessage: { fromMe: last.role === 'USER', content: last.content, mediaType: last.media?.type ?? null, createdAt: last.createdAt },
+        };
+      })
+      .sort((a, b) => b.lastMessage.createdAt.getTime() - a.lastMessage.createdAt.getTime());
+  }
+
+  async markRead(userId: string, companionId: string) {
+    await this.prisma.chatSession.updateMany({ where: { userId, companionId, unread: { gt: 0 } }, data: { unread: 0 } });
+    return { unread: 0 };
+  }
+
   async getChat(userId: string, companionId: string) {
     const companion = await this.findCompanion(companionId);
     const session = await this.prisma.chatSession.findUnique({ where: { userId_companionId: { userId, companionId } } });
@@ -55,7 +83,7 @@ export class ChatService {
           where: { sessionId: session.id, role: { in: ['USER', 'COMPANION'] } },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: HISTORY_PAGE,
-          include: { media: true },
+          include: { media: true, replyTo: true },
         })
       : [];
     const views = await this.chatMedia.views(
@@ -95,13 +123,18 @@ export class ChatService {
       const premium = await this.subs.isPremium(userId);
       await this.entitlements.assertCanSend(userId, premium);
 
+      const replyTo = input.replyToPostId
+        ? await this.prisma.post.findFirst({ where: { id: input.replyToPostId, companionId, isApproved: true, publishAt: { lte: new Date() } } })
+        : null;
+      if (input.replyToPostId && !replyTo) throw new NotFoundException({ code: 'NOT_FOUND', message: 'That post is gone.' });
+
       const session = await this.prisma.chatSession.upsert({
         where: { userId_companionId: { userId, companionId } },
         create: { userId, companionId },
         update: {},
       });
       const catalog = await this.chatMedia.catalogFor(companionId, session.id, input.content);
-      const context = await this.buildContext(companion, session, input.content, catalog);
+      const context = await this.buildContext(companion, session, input.content, catalog, replyTo);
       const model = await this.aiSettings.chatModelFor(companion);
 
       // ---- From here on we are streaming: errors become SSE events. ----
@@ -158,7 +191,9 @@ export class ChatService {
 
       try {
         const msg = await this.prisma.$transaction(async (tx) => {
-          await tx.message.create({ data: { sessionId: session.id, role: 'USER', content: input.content, clientMessageId, createdAt: receivedAt } });
+          await tx.message.create({ data: { sessionId: session.id, role: 'USER', content: input.content, clientMessageId, replyToPostId: replyTo?.id, createdAt: receivedAt } });
+          await tx.chatSession.update({ where: { id: session.id }, data: { unread: 0 } });
+          await tx.user.updateMany({ where: { id: userId, pingAnswered: false }, data: { pingAnswered: true } });
           return tx.message.create({ data: { sessionId: session.id, role: 'COMPANION', content: reply, mediaId: media?.id ?? null, createdAt: new Date() } });
         });
         const view = toMessageView(msg, media ? (await this.chatMedia.views(userId, [media])).get(media.id)! : null);
@@ -180,6 +215,7 @@ export class ChatService {
     session: { id: string; summary: string; summarizedUpTo: Date | null },
     content: string,
     catalog: MediaCatalog | null,
+    replyTo: Post | null,
   ): Promise<ChatMessage[]> {
     const recent = await this.prisma.message.findMany({
       where: {
@@ -189,7 +225,7 @@ export class ChatService {
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: CONTEXT_MESSAGES,
-      include: { media: { select: { type: true, caption: true } } },
+      include: { media: { select: { type: true, caption: true } }, replyTo: true },
     });
     recent.reverse();
 
@@ -205,9 +241,9 @@ export class ChatService {
     for (const m of recent) {
       // The model remembers what it already sent (it never sees the files themselves).
       const note = m.media ? ` [sent a ${m.media.type === 'VIDEO' ? 'video' : 'photo'}: ${m.media.caption || 'untitled'}]` : '';
-      messages.push({ role: m.role === 'USER' ? 'user' : 'assistant', content: `${m.content}${note}`.trim() });
+      messages.push({ role: m.role === 'USER' ? 'user' : 'assistant', content: `${m.replyTo ? replyNote(m.replyTo) : ''}${m.content}${note}`.trim() });
     }
-    messages.push({ role: 'user', content });
+    messages.push({ role: 'user', content: `${replyTo ? replyNote(replyTo) : ''}${content}` });
     return messages;
   }
 
@@ -257,6 +293,12 @@ export class ChatService {
   }
 }
 
+/** Tells the companion which of their own posts the user is answering. */
+function replyNote(p: Post) {
+  const about = [p.description, p.caption && `caption: "${p.caption}"`].filter(Boolean).join('; ');
+  return `[replying to your ${p.kind === 'STORY' ? 'story' : 'post'}${about ? ` (${about})` : ''}] `;
+}
+
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -273,6 +315,6 @@ function errorPayload(e: unknown, fallback: 'AI_UNAVAILABLE' | 'INTERNAL_ERROR')
   }
   return {
     code: fallback,
-    message: fallback === 'AI_UNAVAILABLE' ? 'Couldn’t get a reply right now. You were not charged. Please try again.' : 'Something went wrong. You were not charged.',
+    message: fallback === 'AI_UNAVAILABLE' ? 'Couldn’t get a reply right now, so this message doesn’t count. Please try again.' : 'Something went wrong, so this message doesn’t count.',
   };
 }

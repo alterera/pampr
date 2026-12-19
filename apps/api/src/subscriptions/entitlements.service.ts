@@ -16,6 +16,7 @@ export interface LimitSettings {
   freeDailyMessages: number;
   premiumDailyMessages: number;
   freeMediaTrial: number;
+  companionsWriteFirst: boolean;
 }
 
 /** What a user may do right now: daily messages, and free tries of chat media. */
@@ -33,6 +34,7 @@ export class EntitlementsService {
       freeDailyMessages: s.freeDailyMessages,
       premiumDailyMessages: s.premiumDailyMessages,
       freeMediaTrial: s.freeMediaTrial,
+      companionsWriteFirst: s.companionsWriteFirst,
     };
   }
 

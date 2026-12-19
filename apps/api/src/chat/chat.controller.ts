@@ -30,6 +30,18 @@ export class ChatController {
     return this.media.url(user.id, mediaId);
   }
 
+  /** All chats, latest first, with unread counts. */
+  @Get()
+  inbox(@CurrentUser() user: AuthUser) {
+    return this.chat.inbox(user.id);
+  }
+
+  @Post(':companionId/read')
+  @HttpCode(200)
+  read(@Param('companionId', uuid) companionId: string, @CurrentUser() user: AuthUser) {
+    return this.chat.markRead(user.id, companionId);
+  }
+
   /** History (last 50), companion profile (welcome + icebreakers) and today's message allowance. */
   @Get(':companionId')
   history(@Param('companionId', uuid) companionId: string, @CurrentUser() user: AuthUser) {

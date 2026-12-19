@@ -31,6 +31,19 @@ export class UsersService {
     return this.adminEmails.has(email.trim().toLowerCase()) ? 'ADMIN' : 'USER';
   }
 
+  updatePreferences(id: string, data: { interestedIn?: User['interestedIn']; allowPings?: boolean }): Promise<User> {
+    return this.prisma.user.update({ where: { id }, data });
+  }
+
+  /** Who the user follows, and how many messages wait for them. */
+  async social(id: string) {
+    const [follows, unread] = await Promise.all([
+      this.prisma.follow.findMany({ where: { userId: id }, select: { companionId: true } }),
+      this.prisma.chatSession.aggregate({ where: { userId: id, companion: { isActive: true } }, _sum: { unread: true } }),
+    ]);
+    return { following: follows.map((f) => f.companionId), unread: unread._sum.unread ?? 0 };
+  }
+
   async confirmAge(id: string): Promise<User> {
     return this.prisma.user.update({
       where: { id, ageConfirmedAt: null },
@@ -51,5 +64,7 @@ export function toMeDto(u: User) {
     email: u.email,
     role: u.role,
     ageConfirmed: u.ageConfirmedAt !== null,
+    interestedIn: u.interestedIn,
+    allowPings: u.allowPings,
   };
 }

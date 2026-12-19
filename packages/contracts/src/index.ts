@@ -9,7 +9,17 @@ export interface Me {
   /** Set while the user has Premium (active, or cancelled with time left). */
   premium: { planCode: PlanCode; until: string } | null;
   messages: MessageAllowance;
+  /** null until the user picks on the first visit. */
+  interestedIn: InterestedIn | null;
+  /** Companions may write first. */
+  allowPings: boolean;
+  /** Ids of followed companions. */
+  following: string[];
+  /** Unread messages across all chats. */
+  unread: number;
 }
+
+export type InterestedIn = 'WOMEN' | 'MEN' | 'EVERYONE';
 
 /** Messages sent today (India time) out of what the user may send. */
 export interface MessageAllowance {
@@ -54,6 +64,8 @@ export interface CompanionProfile extends CompanionCard {
   welcomeMessage: string;
   icebreakers: string[];
   postCount?: number;
+  /** null while there are too few to show. */
+  followerCount: number | null;
 }
 
 export interface PostView {
@@ -65,11 +77,67 @@ export interface PostView {
   locked: boolean;
   previewUrl: string | null;
   mediaUrl: string | null;
+  /** What the photo shows; empty while locked. */
+  alt: string;
+  liked: boolean;
+  /** null while there are too few to show. */
+  likeCount: number | null;
+  publishedAt: string;
+}
+
+/** The little a feed, story or chat list needs to show who it is. */
+export interface CompanionMini {
+  id: string;
+  name: string;
+  profilePhotoUrl: string;
+}
+
+export interface FeedPost extends PostView {
+  companion: CompanionMini;
+}
+
+export interface FeedPage {
+  items: FeedPost[];
+  nextCursor: string | null;
+}
+
+export interface StoryGroup {
+  companion: CompanionMini;
+  stories: PostView[];
+}
+
+export type PostKind = 'POST' | 'STORY';
+
+export interface AdminPost {
+  id: string;
+  companionId: string;
+  kind: PostKind;
+  mediaType: MediaKind;
+  caption: string;
+  visibility: Visibility;
+  previewUrl: string | null;
+  mediaUrl: string | null;
+  publishAt: string;
+  isApproved: boolean;
+  likeCount: number;
+}
+
+export type ReportReason = 'UNDERAGE' | 'ILLEGAL' | 'REAL_PERSON' | 'HARMFUL' | 'OTHER';
+
+export interface AdminReport {
+  id: string;
+  reason: string;
+  details: string;
   createdAt: string;
+  userEmail: string;
+  companionName: string;
+  postId: string | null;
+  postPreviewUrl: string | null;
+  text: string | null;
 }
 
 /** Admin view of a companion (includes private fields). */
-export interface AdminCompanion extends CompanionProfile {
+export interface AdminCompanion extends Omit<CompanionProfile, 'followerCount'> {
   systemPrompt: string;
   temperature: number;
   topP: number;
@@ -100,6 +168,14 @@ export interface ChatMessageView {
   content: string;
   createdAt: string;
   media: ChatMediaView | null;
+  /** The post or story this message answers. */
+  replyTo: { id: string; kind: PostKind; caption: string; previewUrl: string | null } | null;
+}
+
+export interface InboxItem {
+  companion: CompanionMini;
+  unread: number;
+  lastMessage: { fromMe: boolean; content: string; mediaType: MediaKind | null; createdAt: string };
 }
 
 export interface ChatView {
@@ -185,6 +261,7 @@ export interface LimitSettings {
   freeDailyMessages: number;
   premiumDailyMessages: number;
   freeMediaTrial: number;
+  companionsWriteFirst: boolean;
 }
 
 export interface PromoError {

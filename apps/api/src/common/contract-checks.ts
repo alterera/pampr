@@ -5,6 +5,8 @@
 import type {
   AdminCoupon,
   AdminMedia,
+  AdminPost,
+  AdminReport,
   AdminSubscription,
   CatalogModel,
   Category,
@@ -15,19 +17,25 @@ import type {
   CompanionCard,
   CompanionProfile,
   CouponRedemption,
+  FeedPage,
+  InboxItem,
   Me,
   LimitSettings,
   MessageAllowance,
   MySubscription,
   PostView,
   Quote,
+  StoryGroup,
   SubscriptionPlan,
 } from '@pampr/contracts';
+import type { toAdminPostView } from '../admin/posts.service.js';
 import type { CatalogModel as ApiCatalogModel } from '../ai/nanogpt-catalog.service.js';
 import type { ChatMediaService } from '../chat/chat-media.service.js';
 import type { ChatService, toMessageView } from '../chat/chat.service.js';
 import type { toCategoryView, toCompanionCard, toCompanionProfile, toPostView } from '../content/dto.js';
+import type { FeedService } from '../content/feed.service.js';
 import type { toAdminMediaView, toChatMediaView } from '../media/media.dto.js';
+import type { ReportsController } from '../reports/reports.module.js';
 import type { CouponsService } from '../subscriptions/coupons.service.js';
 import type { EntitlementsService } from '../subscriptions/entitlements.service.js';
 import type { toPlanView } from '../subscriptions/pricing.js';
@@ -63,5 +71,10 @@ export type ContractChecks = [
   Sends<CompanionCard, Out<typeof toCompanionCard>>,
   Sends<CompanionProfile, Out<typeof toCompanionProfile>>,
   Sends<PostView, Out<typeof toPostView>>,
+  Sends<FeedPage, Out<FeedService['feed']>>,
+  Sends<StoryGroup[], Out<FeedService['stories']>>,
+  Sends<AdminPost, Out<typeof toAdminPostView>>,
+  Sends<AdminReport[], Out<ReportsController['list']>>,
+  Sends<InboxItem[], Out<ChatService['inbox']>>,
   Sends<Me, Out<MeController['me']>>,
 ];

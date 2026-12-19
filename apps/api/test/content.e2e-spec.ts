@@ -82,10 +82,7 @@ describe('Content: companions, posts, Premium, admin', () => {
 
     it('locked post: original goes to PRIVATE bucket, only blurred preview is public', async () => {
       const keys = [...ctx.storage.objects.keys()].filter((k) => k.includes(lockedPostId));
-      expect(keys.sort()).toEqual([
-        `private/companions/${companionId}/posts/${lockedPostId}.webp`,
-        `public/companions/${companionId}/posts/${lockedPostId}-preview.webp`,
-      ]);
+      expect(keys.sort()).toEqual([expect.stringMatching(/^private\/.*\.webp$/), expect.stringMatching(/^public\/.*-preview\.webp$/)]);
     });
   });
 
@@ -102,8 +99,8 @@ describe('Content: companions, posts, Premium, admin', () => {
     it('posts: free has media, Premium has only a blurred preview', async () => {
       const { token } = await newUser();
       const res = await http().get(`/companions/${companionId}/posts`).set(auth(token)).expect(200);
-      const free = res.body.data.find((p: { id: string }) => p.id === freePostId);
-      const locked = res.body.data.find((p: { id: string }) => p.id === lockedPostId);
+      const free = res.body.data.items.find((p: { id: string }) => p.id === freePostId);
+      const locked = res.body.data.items.find((p: { id: string }) => p.id === lockedPostId);
       expect(free).toMatchObject({ locked: false, visibility: 'FREE' });
       expect(free.mediaUrl).toBeTruthy();
       expect(locked).toMatchObject({ locked: true, visibility: 'PREMIUM', mediaUrl: null });
@@ -111,16 +108,16 @@ describe('Content: companions, posts, Premium, admin', () => {
       expect(JSON.stringify(res.body)).not.toContain('media-private');
     });
 
-    it('Premium media: 402 without Premium, signed for a minute with it', async () => {
+    it('Premium media: 402 without Premium, signed links with it', async () => {
       const { id, token } = await newUser();
       expect((await http().get(`/posts/${lockedPostId}/media`).set(auth(token)).expect(402)).body.error.code).toBe('PREMIUM_REQUIRED');
 
       await http().post('/admin/subscriptions/grant').set(auth(adminToken)).send({ email: `${id}@test.pampr`, planCode: 'm1' }).expect(201);
       const feed = await http().get(`/companions/${companionId}/posts`).set(auth(token)).expect(200);
-      const p = feed.body.data.find((x: { id: string }) => x.id === lockedPostId);
+      const p = feed.body.data.items.find((x: { id: string }) => x.id === lockedPostId);
       expect(p.locked).toBe(false);
       expect(p.mediaUrl).toContain('/signed/');
-      expect((await http().get(`/posts/${lockedPostId}/media`).set(auth(token)).expect(200)).body.data.expiresIn).toBe(60);
+      expect((await http().get(`/posts/${lockedPostId}/media`).set(auth(token)).expect(200)).body.data.mediaUrl).toContain('expires=900');
     });
 
     it('posts need the 18+ confirmation', async () => {

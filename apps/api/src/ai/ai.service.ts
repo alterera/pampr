@@ -141,7 +141,7 @@ export class AiService {
 
 export class AiUnavailableError extends AppError {
   constructor(public readonly detail: string) {
-    super('AI_UNAVAILABLE', 'Couldn’t get a reply right now. You were not charged. Please try again.', HttpStatus.BAD_GATEWAY);
+    super('AI_UNAVAILABLE', 'Couldn’t get a reply right now, so this message doesn’t count. Please try again.', HttpStatus.BAD_GATEWAY);
   }
 }
 

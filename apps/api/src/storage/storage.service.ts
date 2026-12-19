@@ -66,6 +66,14 @@ export class StorageService implements OnModuleInit {
     return new Map(await Promise.all(paths.map(async (p) => [p, await this.signedUrl(p, ttl)] as const)));
   }
 
+  /** Reads a stored file back, e.g. to post something from the private library. */
+  async read(from: { privatePath: string } | { publicUrl: string }): Promise<{ buffer: Buffer; contentType: string }> {
+    const [Bucket, Key] =
+      'privatePath' in from ? [this.privateBucket, from.privatePath] : [this.publicBucket, decodeURIComponent(from.publicUrl.slice(this.publicUrl.length + 1))];
+    const res = await this.client.send(new GetObjectCommand({ Bucket, Key }));
+    return { buffer: Buffer.from(await res.Body!.transformToByteArray()), contentType: res.ContentType ?? 'application/octet-stream' };
+  }
+
   /** Removes objects; publicUrls are converted back to bucket paths. Best-effort. */
   async remove(opts: { privatePaths?: string[]; publicUrls?: string[] }) {
     const priv = (opts.privatePaths ?? []).filter(Boolean).map((Key) => ({ Bucket: this.privateBucket, Key }));

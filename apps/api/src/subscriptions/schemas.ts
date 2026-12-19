@@ -13,7 +13,7 @@ export const checkoutSchema = quoteSchema;
 const limit = (min: number) => z.number().int().min(min).max(100_000);
 /** Daily message limits and free media tries. */
 export const limitsUpdateSchema = z
-  .object({ freeFirstDayMessages: limit(0), freeDailyMessages: limit(0), premiumDailyMessages: limit(1), freeMediaTrial: limit(0) })
+  .object({ freeFirstDayMessages: limit(0), freeDailyMessages: limit(0), premiumDailyMessages: limit(1), freeMediaTrial: limit(0), companionsWriteFirst: z.boolean() })
   .partial();
 
 export const planUpdateSchema = z

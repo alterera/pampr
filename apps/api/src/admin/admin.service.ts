@@ -2,8 +2,7 @@ import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { AppError } from '../common/errors.js';
-import { toPostView } from '../content/dto.js';
-import { processBlurredPreview, processOriginal, processPhoto } from '../media/image-processor.js';
+import { processOriginal, processPhoto } from '../media/image-processor.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { toCategoryView } from '../content/dto.js';
@@ -14,8 +13,6 @@ import type {
   categoryUpdateSchema,
   companionCreateSchema,
   companionUpdateSchema,
-  postCreateSchema,
-  postUpdateSchema,
 } from './schemas.js';
 
 const adminCompanionInclude = {
@@ -119,71 +116,6 @@ export class AdminService {
     const updated = await this.prisma.companion.update({ where: { id }, data: { [field]: url } });
     if (old) await this.storage.remove({ publicUrls: [old] }).catch(() => undefined);
     return updated;
-  }
-
-  // ----- Posts -----
-
-  async listPosts(companionId: string) {
-    await this.getCompanion(companionId);
-    const posts = await this.prisma.post.findMany({
-      where: { companionId },
-      orderBy: { createdAt: 'desc' },
-    });
-    return posts.map((p) => toPostView(p));
-  }
-
-  /**
-   * FREE   → original to the public bucket.
-   * LOCKED → original to the PRIVATE bucket + server-side blurred preview to the public bucket.
-   */
-  async createPost(companionId: string, input: z.infer<typeof postCreateSchema>, file: UploadedImage) {
-    await this.getCompanion(companionId);
-    if (!file.mimetype.startsWith('image/')) {
-      throw new AppError('INVALID_MEDIA', 'Only images are supported in Phase 1.', HttpStatus.UNPROCESSABLE_ENTITY);
-    }
-    const id = randomUUID();
-    const base = `companions/${companionId}/posts/${id}`;
-    const original = await processOriginal(file.buffer);
-
-    let publicMediaUrl: string;
-    let privateMediaPath: string | null = null;
-    if (input.visibility === 'FREE') {
-      publicMediaUrl = await this.storage.uploadPublic(`${base}.webp`, original.buffer, original.contentType);
-    } else {
-      const preview = await processBlurredPreview(file.buffer);
-      privateMediaPath = await this.storage.uploadPrivate(`${base}.webp`, original.buffer, original.contentType);
-      publicMediaUrl = await this.storage.uploadPublic(`${base}-preview.webp`, preview.buffer, preview.contentType);
-    }
-
-    try {
-      const post = await this.prisma.post.create({
-        data: { id, companionId, mediaType: 'IMAGE', caption: input.caption, visibility: input.visibility, publicMediaUrl, privateMediaPath },
-      });
-      return toPostView(post);
-    } catch (e) {
-      await this.storage.remove({ privatePaths: privateMediaPath ? [privateMediaPath] : [], publicUrls: [publicMediaUrl] }).catch(() => undefined);
-      throw e;
-    }
-  }
-
-  async updatePost(postId: string, data: z.infer<typeof postUpdateSchema>) {
-    const post = await this.prisma.post.findUnique({ where: { id: postId } });
-    if (!post) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Post not found.' });
-    const updated = await this.prisma.post.update({
-      where: { id: postId },
-      data: { caption: data.caption },
-    });
-    return toPostView(updated);
-  }
-
-  async deletePost(postId: string) {
-    const post = await this.prisma.post.findUnique({ where: { id: postId } });
-    if (!post) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Post not found.' });
-    await this.prisma.post.delete({ where: { id: postId } });
-    await this.storage
-      .remove({ privatePaths: post.privateMediaPath ? [post.privateMediaPath] : [], publicUrls: post.publicMediaUrl ? [post.publicMediaUrl] : [] })
-      .catch(() => undefined);
-    return { deleted: true };
   }
 }
 

@@ -133,7 +133,7 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
 
     await http().patch('/admin/billing').set(auth(admin)).send({ premiumDailyMessages: 0 }).expect(422);
     const limits = (await http().patch('/admin/billing').set(auth(admin)).send({ freeFirstDayMessages: 5 }).expect(200)).body.data;
-    expect(limits).toEqual({ freeFirstDayMessages: 5, freeDailyMessages: 10, premiumDailyMessages: 300, freeMediaTrial: 1 });
+    expect(limits).toEqual({ freeFirstDayMessages: 5, freeDailyMessages: 10, premiumDailyMessages: 300, freeMediaTrial: 1, companionsWriteFirst: true });
     expect((await http().get('/me').set(auth(user.token)).expect(200)).body.data.messages.limit).toBe(5);
     await http().patch('/admin/billing').set(auth(admin)).send({ freeFirstDayMessages: 40 }).expect(200);
   });

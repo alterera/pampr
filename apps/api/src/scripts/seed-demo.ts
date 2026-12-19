@@ -9,6 +9,7 @@
 import { NestFactory } from '@nestjs/core';
 import sharp from 'sharp';
 import { AdminService } from '../admin/admin.service.js';
+import { PostsService } from '../admin/posts.service.js';
 import { AppModule } from '../app.module.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -100,6 +101,7 @@ function systemPrompt(c: (typeof COMPANIONS)[number]) {
 async function main() {
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn', 'log'] });
   const admin = app.get(AdminService);
+  const posts = app.get(PostsService);
   const prisma = app.get(PrismaService);
 
   for (const c of COMPANIONS) {
@@ -115,7 +117,7 @@ async function main() {
     for (let i = POSTS.length - 1; i >= 0; i--) {
       const p = POSTS[i];
       const shuffled = i % 2 ? colors : [colors[1], colors[2], colors[0]];
-      await admin.createPost(created.id, { caption: p.caption, visibility: p.v }, await placeholder(1080, 1350, shuffled, `${c.name} #${i + 1}`, p.v.toLowerCase()));
+      await posts.create(created.id, { kind: 'POST', caption: p.caption, description: '', visibility: p.v }, await placeholder(1080, 1350, shuffled, `${c.name} #${i + 1}`, p.v.toLowerCase()));
     }
     console.log(`+ ${c.name}: profile, cover and ${POSTS.length} posts`);
   }

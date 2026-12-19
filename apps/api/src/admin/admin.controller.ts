@@ -18,6 +18,7 @@ import { AppError } from '../common/errors.js';
 import { parseInput } from '../common/validation.js';
 import { MAX_UPLOAD_BYTES } from '../media/image-processor.js';
 import { AdminService, type UploadedImage } from './admin.service.js';
+import { PostsService } from './posts.service.js';
 import {
   categoryCreateSchema,
   categoryUpdateSchema,
@@ -25,6 +26,8 @@ import {
   companionUpdateSchema,
   photoKindSchema,
   postCreateSchema,
+  postFromMediaSchema,
+  postListSchema,
   postUpdateSchema,
 } from './schemas.js';
 
@@ -39,7 +42,10 @@ function requireFile(file: UploadedImage | undefined): UploadedImage {
 @Roles('ADMIN')
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly admin: AdminService) {}
+  constructor(
+    private readonly admin: AdminService,
+    private readonly posts: PostsService,
+  ) {}
 
   @Get('companions')
   listCompanions() {
@@ -85,23 +91,41 @@ export class AdminController {
 
   @Get('companions/:id/posts')
   listPosts(@Param('id', uuid) id: string) {
-    return this.admin.listPosts(id);
+    return this.posts.list({ companionId: id });
   }
 
-  /** multipart/form-data: file=<image>, caption, visibility */
+  /** multipart/form-data: file=<image>, kind, caption, description, visibility, publishAt */
   @Post('companions/:id/posts')
   @UseInterceptors(upload)
   createPost(@Param('id', uuid) id: string, @Body() body: unknown, @UploadedFile() file?: UploadedImage) {
-    return this.admin.createPost(id, parseInput(postCreateSchema, body), requireFile(file));
+    return this.posts.create(id, parseInput(postCreateSchema, body), requireFile(file));
+  }
+
+  /** Every companion's posts in a time range: the calendar. */
+  @Get('posts')
+  calendar(@Query() query: unknown) {
+    return this.posts.list(parseInput(postListSchema, query));
+  }
+
+  /** Post a photo or video from the library. */
+  @Post('media/:id/post')
+  postFromMedia(@Param('id', uuid) id: string, @Body() body: unknown) {
+    return this.posts.createFromMedia(id, parseInput(postFromMediaSchema, body));
+  }
+
+  /** Draft the next 7 days from unused library items, for approval. */
+  @Post('companions/:id/plan-week')
+  planWeek(@Param('id', uuid) id: string) {
+    return this.posts.planWeek(id);
   }
 
   @Patch('posts/:id')
   updatePost(@Param('id', uuid) id: string, @Body() body: unknown) {
-    return this.admin.updatePost(id, parseInput(postUpdateSchema, body));
+    return this.posts.update(id, parseInput(postUpdateSchema, body));
   }
 
   @Delete('posts/:id')
   deletePost(@Param('id', uuid) id: string) {
-    return this.admin.deletePost(id);
+    return this.posts.remove(id);
   }
 }

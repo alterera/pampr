@@ -12,6 +12,7 @@ import { MediaModule } from './media/media.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RedisModule } from './redis/redis.module.js';
+import { ReportsModule } from './reports/reports.module.js';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { ContentModule } from './content/content.module.js';
@@ -29,6 +30,7 @@ import { ContentModule } from './content/content.module.js';
     PaymentsModule,
     SubscriptionsModule,
     AdminModule,
+    ReportsModule,
     MediaModule,
   ],
   controllers: [HealthController],
