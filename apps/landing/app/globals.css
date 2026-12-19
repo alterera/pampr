@@ -224,6 +224,31 @@
     }
   }
 
+  /* A blur that builds up from top to bottom: three layers, each starting lower and blurring more. */
+  .frost {
+    background: linear-gradient(rgb(12 9 10 / 0), rgb(12 9 10 / 0.35) 7rem, rgb(12 9 10 / 0.7) 22rem);
+    i {
+      --blur: 2px;
+      --from: 0rem;
+      position: absolute;
+      inset: 0;
+      -webkit-backdrop-filter: blur(var(--blur));
+      backdrop-filter: blur(var(--blur));
+      mask: linear-gradient(transparent var(--from), #000 calc(var(--from) + 4rem));
+    }
+    i:nth-child(2) {
+      --blur: 5px;
+      --from: 2rem;
+    }
+    i:nth-child(3) {
+      --blur: 10px;
+      --from: 6rem;
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      background: var(--color-ink);
+    }
+  }
+
   /* Message bubbles, as in iMessage: grey from her, blue from you, with the little tail. */
   .bubble {
     position: relative;

@@ -30,9 +30,15 @@ const GROUPS = [
   },
 ];
 
+/** Frosted glass that starts clear and gets thicker on the way down, so whatever the page ends with fades out behind it. */
 export function SiteFooter() {
   return (
-    <footer className="tone-dark border-t border-rule">
+    <footer className="frost relative isolate text-muted">
+      <div aria-hidden="true" className="absolute inset-0 -z-10">
+        <i />
+        <i />
+        <i />
+      </div>
       <div className="shell grid gap-12 py-14 sm:py-16 lg:grid-cols-[1.4fr_2fr]">
         <div className="flex flex-col items-start gap-3">
           <Logo />

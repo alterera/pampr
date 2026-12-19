@@ -78,15 +78,18 @@ function angles({ petals, offset = 0 }: Ring) {
 /**
  * A flower that really opens: every petal fans out from the bud by the same amount, --open (0 to 1), which
  * globals.css animates on each ring (.bud and .bloom). Drawn in code, so there is nothing to download.
+ * `stem` is where the stem ends; past 560 it grows out of the bottom of the drawing.
  */
-export function Flower({ kind, open, id = kind }: { kind: FlowerKind; open: boolean; id?: string }) {
+export function Flower({ kind, open, id = kind, stem = 560 }: { kind: FlowerKind; open: boolean; id?: string; stem?: number }) {
   const { rings, lift, lean, heart } = FLOWERS[kind];
   const y = 150 + lift;
+  const long = stem > 560;
+  const leaves = long ? [y + 190, y + 340, y + 480] : [y + 190];
   return (
     <svg viewBox="0 0 300 560" aria-hidden="true" className={`sway h-full w-auto max-w-none overflow-visible ${open ? 'bloom' : 'bud'}`}>
       <defs>
-        <linearGradient id={`${id}-stem`} gradientUnits="userSpaceOnUse" x1="0" y1={y} x2="0" y2="560">
-          <stop stopColor="#5d7a45" />
+        <linearGradient id={`${id}-stem`} gradientUnits="userSpaceOnUse" x1="0" y1={y} x2="0" y2={stem}>
+          <stop offset={long ? 0.6 : 0} stopColor="#5d7a45" />
           <stop offset="1" stopColor="#5d7a45" stopOpacity="0" />
         </linearGradient>
         {rings.map((r, i) => (
@@ -97,9 +100,12 @@ export function Flower({ kind, open, id = kind }: { kind: FlowerKind; open: bool
         ))}
       </defs>
       <g fill="none" stroke={`url(#${id}-stem)`} strokeWidth="5" strokeLinecap="round">
-        <path d={`M150 ${y}C${150 + lean} ${y + 120} ${150 - lean} ${y + 240} ${150 + lean * 0.4} 560`} />
+        <path d={`M150 ${y}C${150 + lean} ${y + 120} ${150 - lean} ${y + 240} ${150 + lean * 0.4} 560${long ? `S${150 + lean * 1.4} ${stem - 120} ${150 - lean} ${stem}` : ''}`} />
       </g>
-      <path d={`M${150 + lean * 0.3} ${y + 190}c${lean > 0 ? -14 : 14} -44 ${lean > 0 ? -46 : 46} -66 ${lean > 0 ? -74 : 74} -72c${lean > 0 ? 6 : -6} 36 ${lean > 0 ? 30 : -30} 66 ${lean > 0 ? 74 : -74} 72Z`} fill={`url(#${id}-stem)`} />
+      {leaves.map((at, i) => {
+        const side = lean > 0 === (i % 2 === 0) ? -1 : 1;
+        return <path key={at} d={`M${150 + lean * 0.3} ${at}c${side * 14} -44 ${side * 46} -66 ${side * 74} -72c${side * -6} 36 ${side * -30} 66 ${side * -74} 72Z`} fill={`url(#${id}-stem)`} />;
+      })}
       <g transform={`translate(150 ${y})`}>
         <path d="M0 14C-26 4 -30 -22 -24 -44C-10 -36 -3 -24 0 -12C3 -24 10 -36 24 -44C30 -22 26 4 0 14Z" fill="#4c6638" />
         {rings.map((r, i) => (
