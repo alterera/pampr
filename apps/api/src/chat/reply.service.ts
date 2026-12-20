@@ -91,7 +91,7 @@ export class ReplyService {
 
   /** Yields the text as it's written; returns the whole reply and the photo or video that goes with it. */
   async *write(companion: Companion, p: PreparedReply, signal?: AbortSignal): AsyncGenerator<string, { text: string; media: CompanionMedia | null }> {
-    const model = await this.aiSettings.chatModelFor(companion);
+    const models = await this.aiSettings.replyModels(companion, p.mood === 'CRISIS');
     const tags = new MediaTagFilter();
     const shaper = new ReplyShaper(p.length);
     let text = '';
@@ -100,10 +100,18 @@ export class ReplyService {
       text += out;
       return out;
     };
-    for await (const chunk of this.ai.stream(p.messages, { model, temperature: companion.temperature, topP: companion.topP, maxTokens: companion.maxTokens, signal })) {
-      const out = shape(tags.push(chunk));
-      if (out) yield out;
-      if (shaper.done) break;
+    for (const [i, model] of models.entries()) {
+      const last = i === models.length - 1;
+      try {
+        for await (const chunk of this.ai.stream(p.messages, { model, temperature: companion.temperature, topP: companion.topP, maxTokens: companion.maxTokens, signal })) {
+          const out = shape(tags.push(chunk));
+          if (out) yield out;
+          if (shaper.done) break;
+        }
+      } catch (e) {
+        if (last || text || signal?.aborted) throw e;
+      }
+      if (text) break; // nothing was written: try the next model
     }
     const rest = shape(tags.end());
     if (rest) yield rest;

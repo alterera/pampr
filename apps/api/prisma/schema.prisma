@@ -371,10 +371,11 @@ model BillingSettings {
   @@map("billing_settings")
 }
 
-// Singleton (id = 1). Null chat/summary model = env LLM_MODEL / LLM_SUMMARY_MODEL.
+// Singleton (id = 1). Null chat/summary model = env LLM_MODEL / LLM_SUMMARY_MODEL. Null crisis model = the chat model.
 model AiSettings {
   id           Int      @id @default(1)
   chatModel    String?
+  crisisModel  String?  @default("TEE/glm-5.3-uncensored")
   summaryModel String?
   imageModel   String   @default("seedream-v4.5")
   videoModel   String   @default("alibaba/wan-3.0/image-to-video-spicy")

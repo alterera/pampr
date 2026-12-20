@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppError } from '../common/errors.js';
 import type { Env } from '../config/env.js';
+import { endAtThinkTag, withoutThinking } from './think-tag.js';
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -59,7 +60,11 @@ export class AiService {
   }
 
   /** Streams text deltas of the reply. Throws AppError('AI_UNAVAILABLE') on upstream failure. */
-  async *stream(messages: ChatMessage[], opts: StreamOptions = {}): AsyncGenerator<string> {
+  stream(messages: ChatMessage[], opts: StreamOptions = {}): AsyncGenerator<string> {
+    return endAtThinkTag(this.read(messages, opts));
+  }
+
+  private async *read(messages: ChatMessage[], opts: StreamOptions): AsyncGenerator<string> {
     const res = await this.request(messages, { ...opts, stream: true });
     if (!res.body) throw unavailable('empty response body');
 
@@ -99,7 +104,7 @@ export class AiService {
   async complete(messages: ChatMessage[], opts: StreamOptions = {}): Promise<string> {
     const res = await this.request(messages, { ...opts, stream: false });
     const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-    return json.choices?.[0]?.message?.content?.trim() ?? '';
+    return withoutThinking(json.choices?.[0]?.message?.content ?? '');
   }
 
   private async request(messages: ChatMessage[], opts: StreamOptions & { stream: boolean }): Promise<Response> {

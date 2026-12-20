@@ -7,6 +7,7 @@ const CACHE_MS = 30_000;
 
 export interface AiSettingsInput {
   chatModel?: string | null;
+  crisisModel?: string | null;
   summaryModel?: string | null;
   imageModel?: string;
   videoModel?: string;
@@ -43,6 +44,7 @@ export class AiSettingsService {
     const s = await this.get();
     return {
       chatModel: s.chatModel,
+      crisisModel: s.crisisModel,
       summaryModel: s.summaryModel,
       imageModel: s.imageModel,
       videoModel: s.videoModel,
@@ -56,6 +58,13 @@ export class AiSettingsService {
   async chatModelFor(companion: Pick<Companion, 'llmModel'>): Promise<string | undefined> {
     if (companion.llmModel) return companion.llmModel;
     return (await this.get()).chatModel ?? undefined;
+  }
+
+  /** The models to try for a reply, best first. Someone in crisis gets the better model, with the usual one as a backup. */
+  async replyModels(companion: Pick<Companion, 'llmModel'>, crisis: boolean): Promise<(string | undefined)[]> {
+    const usual = await this.chatModelFor(companion);
+    const special = crisis ? (await this.get()).crisisModel : null;
+    return special && special !== usual ? [special, usual] : [usual];
   }
 
   async summaryModel(): Promise<string | undefined> {

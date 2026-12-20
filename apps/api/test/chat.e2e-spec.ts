@@ -10,14 +10,19 @@ import { createTestApp, signToken, TEST_ADMIN_EMAIL } from './helpers/test-app.j
 class FakeAi {
   configured = true;
   calls: ChatMessage[][] = [];
+  models: (string | undefined)[] = [];
+  /** These models answer with an error. */
+  broken: string[] = [];
   mode: 'ok' | 'fail' | 'empty' | 'slow' = 'ok';
   reply = ['Haan ', 'bilkul, ', 'chai pe ', 'chalte hain!'];
   assertConfigured() {}
   get summaryModel() {
     return 'test/summary';
   }
-  async *stream(messages: ChatMessage[], opts: { signal?: AbortSignal } = {}) {
+  async *stream(messages: ChatMessage[], opts: { signal?: AbortSignal; model?: string } = {}) {
     this.calls.push(messages);
+    this.models.push(opts.model);
+    if (opts.model && this.broken.includes(opts.model)) throw new AiUnavailableError('boom');
     if (this.mode === 'fail') throw new AiUnavailableError('boom');
     if (this.mode === 'empty') return;
     for (const t of this.reply) {
@@ -159,6 +164,23 @@ describe('Chat: streaming replies, daily limits', () => {
     const { token } = await newUser();
     await send(token, 'yaar main marna chahta hoon').expect(200);
     expect(ai.calls.at(-1)![0].content).toContain('Tele-MANAS');
+  });
+
+  it('answers someone at risk with the crisis model, and still answers when that one is down', async () => {
+    const usual = 'z-ai/glm-5.3-flash-uncensored';
+    const crisis = 'TEE/glm-5.3-uncensored';
+    const { token } = await newUser();
+    ai.models = [];
+    await send(token, 'kya kar rahi ho').expect(200);
+    await send(token, 'yaar main marna chahta hoon').expect(200);
+    expect(ai.models).toEqual([usual, crisis]);
+
+    ai.models = [];
+    ai.broken = [crisis];
+    const events = parseSse((await send(token, 'i want to die').expect(200)).body as string);
+    ai.broken = [];
+    expect(ai.models).toEqual([crisis, usual]);
+    expect(events.at(-1)).toMatchObject({ event: 'done' });
   });
 
   it('LLM failure: error event, nothing saved or counted', async () => {

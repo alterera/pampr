@@ -72,7 +72,7 @@ export class TestChatController {
       photo: prepared.media.photo === 'OFFERED' && media ? 'SENT' : prepared.media.photo,
       words: countWords(text),
       ms: Date.now() - started,
-      model: (await this.aiSettings.chatModelFor(companion)) ?? this.ai.envModel ?? null,
+      model: (await this.aiSettings.replyModels(companion, prepared.mood === 'CRISIS'))[0] ?? this.ai.envModel ?? null,
     };
   }
 }

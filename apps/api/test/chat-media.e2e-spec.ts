@@ -127,6 +127,10 @@ describe('Chat media + model selection', () => {
     const { token } = await newUser();
     ai.reply = ['ok'];
     await send(token, 'hi');
+    expect(ai.calls.at(-1)!.model).toBe('z-ai/glm-5.3-flash-uncensored'); // set by the migration
+
+    await http().patch('/admin/ai/settings').set(auth(adminToken)).send({ chatModel: '' }).expect(200);
+    await send(token, 'hi');
     expect(ai.calls.at(-1)!.model).toBeUndefined(); // AiService falls back to env LLM_MODEL
 
     const s = await http().patch('/admin/ai/settings').set(auth(adminToken)).send({ chatModel: 'TEE/llama3-3-70b' }).expect(200);

@@ -8,6 +8,7 @@ import { NanoGptCatalogService } from './nanogpt-catalog.service.js';
 const modelId = z.string().trim().min(1).max(200);
 const aiSettingsSchema = z.object({
   chatModel: modelId.nullable().optional(),
+  crisisModel: modelId.nullable().optional(),
   summaryModel: modelId.nullable().optional(),
   imageModel: modelId.optional(),
   videoModel: modelId.optional(),
@@ -28,11 +29,11 @@ export class AiAdminController {
     return this.settings.view();
   }
 
-  /** Empty string or null for chat/summary = use the env default. */
+  /** Empty string or null: chat and summary use the env default, crisis uses the chat model. */
   @Patch('settings')
   update(@Body() body: unknown) {
     const raw = (body ?? {}) as Record<string, unknown>;
-    for (const k of ['chatModel', 'summaryModel']) if (raw[k] === '') raw[k] = null;
+    for (const k of ['chatModel', 'crisisModel', 'summaryModel']) if (raw[k] === '') raw[k] = null;
     return this.settings.update(parseInput(aiSettingsSchema, raw));
   }
 

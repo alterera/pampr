@@ -11,7 +11,7 @@ import { Card, errMsg, Field, primary } from './ui';
 export function AiSettingsAdmin() {
   const { call } = useApp();
   const [s, setS] = useState<AiSettings | null>(null);
-  const [draft, setDraft] = useState({ chatModel: '', summaryModel: '', imageModel: '', videoModel: '' });
+  const [draft, setDraft] = useState({ chatModel: '', crisisModel: '', summaryModel: '', imageModel: '', videoModel: '' });
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -19,7 +19,7 @@ export function AiSettingsAdmin() {
     call<AiSettings>('/admin/ai/settings')
       .then((v) => {
         setS(v);
-        setDraft({ chatModel: v.chatModel ?? '', summaryModel: v.summaryModel ?? '', imageModel: v.imageModel, videoModel: v.videoModel });
+        setDraft({ chatModel: v.chatModel ?? '', crisisModel: v.crisisModel ?? '', summaryModel: v.summaryModel ?? '', imageModel: v.imageModel, videoModel: v.videoModel });
       })
       .catch((e: unknown) => setMsg(errMsg(e)));
   }, [call]);
@@ -48,6 +48,9 @@ export function AiSettingsAdmin() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Default chat model" hint="Used by every companion without its own model (set one under Companions, Profile).">
             <ModelPicker kind="text" value={draft.chatModel} onChange={set('chatModel')} placeholder={`Env default: ${s.envChatModel ?? 'not set'}`} />
+          </Field>
+          <Field label="Crisis model" hint="Answers people who sound at risk. Rare, so a better model costs little. Empty means the default chat model.">
+            <ModelPicker kind="text" value={draft.crisisModel} onChange={set('crisisModel')} placeholder="Same as chat model" />
           </Field>
           <Field label="Memory summary model" hint="Writes each chat’s long-term memory. Keep it a TEE model if chats must stay private.">
             <ModelPicker kind="text" value={draft.summaryModel} onChange={set('summaryModel')} placeholder={`Default: ${s.envSummaryModel ?? 'same as chat model'}`} />

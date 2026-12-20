@@ -270,6 +270,7 @@ export interface CatalogModel {
 
 export interface AiSettings {
   chatModel: string | null;
+  crisisModel: string | null;
   summaryModel: string | null;
   imageModel: string;
   videoModel: string;
