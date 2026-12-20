@@ -4,7 +4,7 @@ import { appHref } from '@/lib/site';
 import { ButtonLink } from '../ui';
 import { Flower } from './flower';
 
-const PREMIUM = ['Unlimited chat*', 'Every post, and Close Friends stories', 'Every photo and video they send you', 'They remember you for the long run'];
+const PREMIUM = ['Every post, and Close Friends stories', 'Every photo and video they send you', 'They remember you for the long run'];
 
 function Benefits({ items, accent }: { items: string[]; accent?: boolean }) {
   return (
@@ -27,6 +27,8 @@ export async function Pricing() {
     'Follow anyone you like',
     ...(!limits || limits.freeMediaTrial ? ['A private photo to try'] : []),
   ];
+
+  const premium = [limits?.premiumDailyMessages ? `${limits.premiumDailyMessages} messages a day` : 'Far more messages every day', ...PREMIUM];
 
   return (
     <section id="pricing" aria-labelledby="pricing-title" className="tone-light section-y">
@@ -53,8 +55,8 @@ export async function Pricing() {
               <Flower kind="rose" id="premium-rose" open />
             </div>
             <h3 className="display-light text-3xl sm:text-4xl">Premium</h3>
-            <p className="mt-3 max-w-[15rem] leading-relaxed sm:max-w-xs sm:text-lg sm:leading-relaxed">No limits on talking, and nothing blurred.</p>
-            <Benefits items={PREMIUM} accent />
+            <p className="mt-3 max-w-[15rem] leading-relaxed sm:max-w-xs sm:text-lg sm:leading-relaxed">Long talks every day, and nothing blurred.</p>
+            <Benefits items={premium} accent />
             {plans.length > 0 ? (
               <ul className="mb-6 mt-auto grid gap-2 sm:grid-cols-3 sm:gap-3">
                 {plans.map((p) => (
@@ -76,7 +78,7 @@ export async function Pricing() {
             <ButtonLink href={appHref('/signin?next=/pricing')} className="w-full">
               Go Premium
             </ButtonLink>
-            <p className="mt-4 text-sm leading-relaxed">You pay once, and it never renews by itself. *A fair-use limit keeps bots out.</p>
+            <p className="mt-4 text-sm leading-relaxed">You pay once, and it never renews by itself.</p>
           </div>
         </div>
       </div>

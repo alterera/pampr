@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { AiCostsService, type CostOwner } from '../ai/ai-costs.service.js';
 import { AiSettingsService } from '../ai/ai-settings.service.js';
 import { AiService } from '../ai/ai.service.js';
 import type { ChatSession } from '../generated/prisma/client.js';
@@ -29,6 +30,7 @@ export class MemoryService {
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
     private readonly aiSettings: AiSettingsService,
+    private readonly costs: AiCostsService,
   ) {}
 
   async update(sessionId: string, premium: boolean) {
@@ -54,6 +56,7 @@ export class MemoryService {
     const older = pending.slice(0, pending.length - KEEP);
     const { name } = session.companion;
     const summary = await this.ask(
+      { kind: 'MEMORY', paidBy: 'PREMIUM', userId: session.userId, companionId: session.companionId },
       `You maintain the long-term memory of ${name}, an AI companion, about one user. Write a concise summary (max 200 words, bullet points) of facts about the user (name, city, job, likes, people in their life, important dates, feelings), things to ask about next time, running jokes, and how the two of them talk to each other. Merge with the existing memory; drop trivia. Write in English.`,
       session.summary || session.basics,
       older.map((m) => `${m.role === 'USER' ? 'User' : name}: ${m.content}`).join('\n'),
@@ -73,6 +76,7 @@ export class MemoryService {
     if (pending.length < BASICS_AFTER) return;
     const upTo = pending[0].createdAt;
     const basics = await this.ask(
+      { kind: 'MEMORY', paidBy: 'FREE', userId: session.userId, companionId: session.companionId },
       'From a user’s chat messages, note only what they said about themselves: name, city, job or studies, and the language they like to chat in. One short line each, max 40 words in total, in English. Leave out anything they didn’t say. If there is nothing, answer "none".',
       session.basics,
       pending
@@ -85,13 +89,15 @@ export class MemoryService {
     await this.prisma.chatSession.update({ where: { id }, data: { basics: found, basicsUpTo: upTo } });
   }
 
-  private async ask(system: string, known: string, messages: string, maxTokens: number) {
-    return this.ai.complete(
+  private async ask(owner: CostOwner, system: string, known: string, messages: string, maxTokens: number) {
+    const meter = this.costs.meter(owner);
+    const call = this.ai.complete(
       [
         { role: 'system', content: system },
         { role: 'user', content: `Existing memory:\n${known || '(none)'}\n\nNew messages:\n${messages}` },
       ],
-      { model: await this.aiSettings.summaryModel(), temperature: 0.3, maxTokens },
+      { model: await this.aiSettings.summaryModel(), temperature: 0.3, maxTokens, onUsage: meter.add },
     );
+    return call.finally(meter.save);
   }
 }

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { AppError } from '../common/errors.js';
 import type { Env } from '../config/env.js';
 import { endAtThinkTag, withoutThinking } from './think-tag.js';
+import { toUsage, type AiUsage, type RawUsage } from './usage.js';
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -15,6 +16,8 @@ export interface StreamOptions {
   maxTokens?: number;
   model?: string;
   signal?: AbortSignal;
+  /** Called with what the call used, also when it was stopped early or broke off. */
+  onUsage?: (usage: AiUsage) => void;
 }
 
 /** Upstream request (connect + first byte) must not hang forever. */
@@ -71,6 +74,8 @@ export class AiService {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
+    let written = '';
+    let raw: RawUsage | null = null;
     try {
       while (true) {
         const { done, value } = await reader.read();
@@ -83,18 +88,23 @@ export class AiService {
           if (!line.startsWith('data:')) continue;
           const data = line.slice(5).trim();
           if (data === '[DONE]') return;
-          let json: { choices?: { delta?: { content?: string | null } }[]; error?: { message?: string } };
+          let json: RawUsage & { choices?: { delta?: { content?: string | null } }[]; error?: { message?: string } };
           try {
             json = JSON.parse(data);
           } catch {
             continue; // keep-alive comments / partial junk
           }
           if (json.error) throw unavailable(json.error.message ?? 'stream error');
+          if (json.usage) raw = json;
           const delta = json.choices?.[0]?.delta?.content;
-          if (delta) yield delta;
+          if (delta) {
+            written += delta;
+            yield delta;
+          }
         }
       }
     } finally {
+      opts.onUsage?.(toUsage(this.modelFor(opts), messages, written, raw));
       // Also when the caller has heard enough: stop the provider, so the rest isn't generated and paid for.
       await reader.cancel().catch(() => undefined);
     }
@@ -103,14 +113,20 @@ export class AiService {
   /** Non-streaming completion (memory summaries, bake-off). */
   async complete(messages: ChatMessage[], opts: StreamOptions = {}): Promise<string> {
     const res = await this.request(messages, { ...opts, stream: false });
-    const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+    const json = (await res.json()) as RawUsage & { choices?: { message?: { content?: string } }[] };
+    opts.onUsage?.(toUsage(this.modelFor(opts), messages, json.choices?.[0]?.message?.content ?? '', json));
     return withoutThinking(json.choices?.[0]?.message?.content ?? '');
+  }
+
+  private modelFor(opts: StreamOptions): string {
+    const model = opts.model || this.envModel;
+    if (!model) throw new AppError('AI_NOT_CONFIGURED', 'Chat is not available right now.', HttpStatus.SERVICE_UNAVAILABLE);
+    return model;
   }
 
   private async request(messages: ChatMessage[], opts: StreamOptions & { stream: boolean }): Promise<Response> {
     this.assertConfigured();
-    const model = opts.model || this.envModel;
-    if (!model) throw new AppError('AI_NOT_CONFIGURED', 'Chat is not available right now.', HttpStatus.SERVICE_UNAVAILABLE);
+    const model = this.modelFor(opts);
     const base = this.baseUrl;
     const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
     const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
@@ -127,6 +143,7 @@ export class AiService {
           model,
           messages,
           stream: opts.stream,
+          ...(opts.stream ? { stream_options: { include_usage: true } } : {}),
           temperature: opts.temperature,
           top_p: opts.topP,
           max_tokens: opts.maxTokens,
@@ -134,6 +151,8 @@ export class AiService {
         signal,
       });
     } catch (e) {
+      // Stopped while waiting: the model may have been working on it already.
+      if (signal.aborted) opts.onUsage?.(toUsage(model, messages, '', null));
       if (opts.signal?.aborted) throw e; // client went away: let the caller see the abort
       throw unavailable(e instanceof Error ? e.message : String(e));
     }

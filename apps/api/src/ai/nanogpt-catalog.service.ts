@@ -41,7 +41,41 @@ type Raw = Record<string, unknown> & {
 export class NanoGptCatalogService {
   private readonly cache = new Map<ModelKind, { at: number; items: CatalogModel[] }>();
 
+  /** Raw prices by "kind:model". Kept when a refresh fails: an old price beats none. */
+  private readonly prices = new Map<string, Record<string, unknown>>();
+  private readonly tried = new Map<ModelKind, number>();
+
   constructor(private readonly ai: AiService) {}
+
+  /** USD per million tokens, if the price list has loaded. */
+  textPrice(model: string): { prompt: number; completion: number } | null {
+    const p = this.priceOf('text', model);
+    return typeof p?.prompt === 'number' && typeof p.completion === 'number' ? { prompt: p.prompt, completion: p.completion } : null;
+  }
+
+  /** USD for one image. Without a price for the size, the highest one counts. */
+  imagePrice(model: string, size?: string): number {
+    const per = numbers(this.priceOf('image', model)?.per_image);
+    return (size ? per[size] : undefined) ?? per.auto ?? (Math.max(0, ...Object.values(per)) || 0.05);
+  }
+
+  /** USD for one video. */
+  videoPrice(model: string, seconds: number, resolution?: string): number {
+    const p = this.priceOf('video', model);
+    const per = numbers(p?.per_second_by_resolution ?? p?.with_audio_per_second_by_resolution);
+    const res = resolution ?? (typeof p?.default_resolution === 'string' ? p.default_resolution : undefined);
+    const rate = (res ? per[res] : undefined) ?? (typeof p?.per_second === 'number' ? p.per_second : Math.max(0, ...Object.values(per)) || 0.1);
+    return rate * seconds;
+  }
+
+  /** Never waits: a reply shouldn't be slower because of a price list. It loads in the background for next time. */
+  private priceOf(kind: ModelKind, model: string) {
+    if (Date.now() - (this.tried.get(kind) ?? 0) > CACHE_MS) {
+      this.tried.set(kind, Date.now());
+      void this.list(kind).catch(() => undefined);
+    }
+    return this.prices.get(`${kind}:${model}`);
+  }
 
   async list(kind: ModelKind): Promise<CatalogModel[]> {
     const hit = this.cache.get(kind);
@@ -55,6 +89,7 @@ export class NanoGptCatalogService {
     }
     if (!res.ok) throw unavailable(`HTTP ${res.status}`);
     const json = (await res.json()) as { data?: Raw[] };
+    for (const m of json.data ?? []) if (m.pricing) this.prices.set(`${kind}:${m.id}`, m.pricing);
     const items = (json.data ?? [])
       .filter((m) => m.available !== false)
       .map((m) => toCatalog(kind, m))
@@ -63,6 +98,8 @@ export class NanoGptCatalogService {
     return items;
   }
 }
+
+const numbers = (v: unknown) => Object.fromEntries(Object.entries((v ?? {}) as Record<string, unknown>).filter((e): e is [string, number] => typeof e[1] === 'number'));
 
 function toCatalog(kind: ModelKind, m: Raw): CatalogModel {
   const caps = m.capabilities ?? {};

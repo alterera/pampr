@@ -61,7 +61,6 @@ export function Premium() {
                   ))}
                 </tbody>
               </table>
-              <p className="text-sm">* Up to {limits.premiumDailyMessages} messages a day, so bots can’t spoil it for everyone.</p>
             </>
           )}
         </section>

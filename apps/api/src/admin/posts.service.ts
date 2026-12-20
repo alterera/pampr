@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
+import { AiCostsService } from '../ai/ai-costs.service.js';
 import { AiSettingsService } from '../ai/ai-settings.service.js';
 import { AiService } from '../ai/ai.service.js';
 import { AppError } from '../common/errors.js';
@@ -33,6 +34,7 @@ export class PostsService {
     private readonly storage: StorageService,
     private readonly ai: AiService,
     private readonly aiSettings: AiSettingsService,
+    private readonly costs: AiCostsService,
   ) {}
 
   /** A companion's posts, or every companion's, newest first. */
@@ -112,6 +114,7 @@ export class PostsService {
   /** One short caption per picture. If the LLM can't, they stay empty and the admin writes them. */
   private async captions(c: Companion, pictures: string[]): Promise<string[]> {
     if (!pictures.length || !this.ai.configured) return [];
+    const meter = this.costs.meter({ kind: 'CAPTION', paidBy: 'ADMIN', companionId: c.id });
     const list = pictures.map((p, i) => `${i + 1}. ${p}`).join('\n');
     const text = await this.ai
       .complete(
@@ -122,9 +125,10 @@ export class PostsService {
             content: `Write the caption you would post under each of these photos of you on your social feed. Under 12 words each, natural and playful, no hashtags, not explicit. Answer with one caption per line, in order, nothing else.\n\n${list}`,
           },
         ],
-        { model: await this.aiSettings.chatModelFor(c), temperature: 0.9, maxTokens: 60 * pictures.length },
+        { model: await this.aiSettings.chatModelFor(c), temperature: 0.9, maxTokens: 60 * pictures.length, onUsage: meter.add },
       )
       .catch(() => '');
+    await meter.save();
     const lines = text
       .split('\n')
       .map((l) => l.replace(/^\s*\d+[.)]\s*/, '').trim().replace(/^["“]|["”]$/g, ''))

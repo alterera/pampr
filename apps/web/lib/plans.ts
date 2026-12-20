@@ -14,7 +14,7 @@ export const STATEMENT_DESCRIPTOR = 'ALTERERA';
 /** What each side gets. `false` means not included. */
 export function comparison(l: LimitSettings): { label: string; free: string | false; premium: string }[] {
   return [
-    { label: 'Messages', free: `${l.freeDailyMessages} a day (${l.freeFirstDayMessages} on your first)`, premium: 'Unlimited*' },
+    { label: 'Messages', free: `${l.freeDailyMessages} a day (${l.freeFirstDayMessages} on your first)`, premium: `${l.premiumDailyMessages} a day` },
     { label: 'Posts', free: 'Free ones', premium: 'Every post' },
     { label: 'Stories', free: 'Free ones', premium: 'Close Friends too' },
     { label: 'Photos and videos in chat', free: l.freeMediaTrial ? `${l.freeMediaTrial} to try` : false, premium: 'All of them' },

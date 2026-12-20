@@ -66,11 +66,22 @@ export function TestChat({ companion, persona, compare }: { companion: AdminComp
     setBusy(false);
   }
 
-  return (
-    <section aria-label={`Test chat with ${companion.name}`} className="flex flex-col gap-4 rounded-[1.75rem] border border-rule bg-card p-4 sm:p-5">
+  const closenessField = (
+    <Field label="You two">
+      <select className={input} value={closeness} onChange={(e) => setCloseness(e.target.value as Closeness)}>
+        {CLOSENESS.map((c) => (
+          <option key={c.value} value={c.value} className="bg-ink-2">
+            {c.label}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+  const chat = (
+    <section aria-label={`Test chat with ${companion.name}`} className="flex min-w-0 flex-col gap-4 rounded-[1.75rem] bg-card p-4 sm:p-5">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="title-sm">Test chat</h2>
+          <h2 className="title-sm">{compare ? companion.name : 'Test chat'}</h2>
           <p className="text-[0.9375rem]">{compare ? 'The same replies people get. Nothing here is saved.' : 'Uses what’s on this page, even before you save.'}</p>
         </div>
         <button type="button" className="icon-btn -mr-1 -mt-1" disabled={busy || lanes.every((l) => !l.turns.length)} onClick={() => setLanes((all) => all.map(clear))} aria-label="Start over" title="Start over">
@@ -78,29 +89,7 @@ export function TestChat({ companion, persona, compare }: { companion: AdminComp
         </button>
       </div>
 
-      {compare && (
-        <div className="flex flex-col gap-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            {lanes.map((l, i) => (
-              <Field key={i} label={lanes.length > 1 ? `Model ${i + 1}` : 'Model'}>
-                <ModelPicker kind="text" value={l.model} onChange={(model) => patch(i, (x) => ({ ...x, model }))} placeholder={companion.llmModel ?? 'Their usual model'} />
-              </Field>
-            ))}
-          </div>
-          <Button variant="plain" className="w-fit" disabled={busy} onClick={() => setLanes((all) => (all.length > 1 ? [all[0]] : [clear(all[0]), newLane()]))}>
-            {lanes.length > 1 ? 'Stop comparing' : 'Compare two models'}
-          </Button>
-        </div>
-      )}
-      <Field label="You two">
-        <select className={input} value={closeness} onChange={(e) => setCloseness(e.target.value as Closeness)}>
-          {CLOSENESS.map((c) => (
-            <option key={c.value} value={c.value} className="bg-ink-2">
-              {c.label}
-            </option>
-          ))}
-        </select>
-      </Field>
+      {!compare && closenessField}
 
       <div className={`grid gap-3 ${lanes.length > 1 ? 'md:grid-cols-2' : ''}`}>
         {lanes.map((l, i) => (
@@ -128,6 +117,24 @@ export function TestChat({ companion, persona, compare }: { companion: AdminComp
         </button>
       </form>
     </section>
+  );
+  if (!compare) return chat;
+
+  return (
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-8">
+      <div className="flex flex-col gap-5">
+        {closenessField}
+        {lanes.map((l, i) => (
+          <Field key={i} label={lanes.length > 1 ? `Model ${i + 1}` : 'Model'}>
+            <ModelPicker kind="text" value={l.model} onChange={(model) => patch(i, (x) => ({ ...x, model }))} placeholder={companion.llmModel ?? 'Their usual model'} />
+          </Field>
+        ))}
+        <Button variant="plain" className="w-fit" disabled={busy} onClick={() => setLanes((all) => (all.length > 1 ? [all[0]] : [clear(all[0]), newLane()]))}>
+          {lanes.length > 1 ? 'Stop comparing' : 'Compare two models'}
+        </Button>
+      </div>
+      {chat}
+    </div>
   );
 }
 

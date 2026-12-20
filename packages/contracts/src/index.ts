@@ -236,6 +236,8 @@ export interface AdminOverview {
   premium: { active: number; sales30d: number; revenue30dInr: number; payingUsers: number };
   /** Waiting for the admin. */
   todo: { reports: number; postsToApprove: number; mediaDrafts: number };
+  /** AI used by all free users today, and the most they may use. */
+  freeBudget: { spentInr: number; budgetInr: number };
 }
 
 export type ReplyMood = 'CRISIS' | 'SAD' | 'INTIMATE' | 'STORY' | 'GOODBYE' | 'CASUAL';
@@ -325,6 +327,32 @@ export interface LimitSettings {
   companionsWriteFirst: boolean;
 }
 
+/** Numbers behind the limits. Admin only. Rupees, except where the name says otherwise. */
+export interface CostSettings {
+  /** AI all free users together may use in a day. */
+  freeDailyBudgetInr: number;
+  /** What one message is expected to cost, memory included. */
+  messageCostInr: number;
+  usdInr: number;
+  gstPct: number;
+  feePct: number;
+}
+
+/** GET /admin/costs: money in, AI cost and what is left. "Received" is after tax and fees. */
+export interface AdminCosts {
+  settings: CostSettings;
+  /** Measured over the last 7 days. Null until there are enough messages. */
+  messageCostInr: number | null;
+  freeToday: { spentInr: number; budgetInr: number };
+  total: { paidInr: number; receivedInr: number; costInr: number; profitInr: number; sales: number };
+  days: { day: string; receivedInr: number; costInr: number }[];
+  kinds: { kind: 'REPLY' | 'MEMORY' | 'FIRST_MESSAGE' | 'IMAGE' | 'VIDEO' | 'CAPTION' | 'TEST'; paidBy: 'PREMIUM' | 'FREE' | 'ADMIN'; costInr: number; count: number }[];
+  /** `allMessagesInr`: what it costs when someone sends every message, every day. */
+  plans: { code: PlanCode; label: string; priceInr: number; receivedInr: number; aiBudgetInr: number; allMessagesInr: number }[];
+  /** The ten people who cost the most. */
+  users: { email: string; costInr: number; receivedInr: number }[];
+}
+
 export interface PromoError {
   code: string;
   message: string;
@@ -336,6 +364,8 @@ export interface Quote {
   promoError: PromoError | null;
   dueTodayInr: number;
   durationDays: number;
+  /** Set when a code is so generous that the daily messages aren't all covered: how many it includes in total. */
+  includedMessages: number | null;
 }
 
 /** CANCELLED only appears on legacy rows from the old recurring design. */

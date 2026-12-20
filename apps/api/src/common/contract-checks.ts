@@ -4,6 +4,7 @@
  */
 import type {
   AdminCompanion,
+  AdminCosts,
   AdminCoupon,
   AdminMedia,
   AdminPost,
@@ -30,6 +31,7 @@ import type {
   StoryGroup,
   SubscriptionPlan,
 } from '@pampr/contracts';
+import type { CostsService } from '../admin/costs.service.js';
 import type { AdminService } from '../admin/admin.service.js';
 import type { toAdminPostView } from '../admin/posts.service.js';
 import type { CatalogModel as ApiCatalogModel } from '../ai/nanogpt-catalog.service.js';
@@ -62,6 +64,7 @@ export type ContractChecks = [
   Sends<LimitSettings, Out<EntitlementsService['settings']>>,
   Sends<AdminCoupon[], Out<CouponsService['list']>>,
   Sends<CouponRedemption[], Out<CouponsService['redemptions']>>,
+  Sends<AdminCosts, Out<CostsService['report']>>,
   // Chat + media
   Sends<ChatView, Out<ChatService['getChat']>>,
   Sends<ChatHistory, Out<ChatService['getEarlier']>>,

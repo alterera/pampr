@@ -7,6 +7,9 @@
   --color-ok: #7be3a7;
   --color-warn: #ffd08a;
   --color-bad: #ff9aa8;
+  /* Charts. Checked for colour blindness and contrast on the dark surface. */
+  --color-chart-in: #3987e5;
+  --color-chart-out: #d95926;
 }
 
 @layer base {
@@ -95,12 +98,31 @@
 .sheet-in {
   animation: sheet-in 0.45s var(--ease-cut) both;
 }
+/* A page or tab of the admin panel coming in. */
+.page-in {
+  animation: page-in 0.22s var(--ease-cut);
+}
+/* The admin menu on phones. Slides in and out from the left. */
+.drawer {
+  translate: -100%;
+  transition:
+    translate 220ms var(--ease-cut),
+    display 220ms allow-discrete,
+    overlay 220ms allow-discrete;
+  &[open] {
+    translate: 0;
+    @starting-style {
+      translate: -100%;
+    }
+  }
+}
 .heart-pop {
   animation: pop 0.45s var(--ease-spring) both;
 }
 @media (prefers-reduced-motion: reduce) {
   .dots i,
   .sheet-in,
+  .page-in,
   .heart-pop {
     animation: none;
   }
@@ -114,6 +136,12 @@
   from {
     opacity: 0;
     translate: 0 2rem;
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: 0 0.5rem;
   }
 }
 @keyframes story {

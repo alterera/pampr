@@ -2,6 +2,7 @@ import { HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import type { z } from 'zod';
+import { AiCostsService, type CostMeter } from '../ai/ai-costs.service.js';
 import { AiService } from '../ai/ai.service.js';
 import { AppError, BusyError } from '../common/errors.js';
 import type { Env } from '../config/env.js';
@@ -45,6 +46,7 @@ export class ChatService {
     private readonly replies: ReplyService,
     private readonly memory: MemoryService,
     private readonly chatMedia: ChatMediaService,
+    private readonly costs: AiCostsService,
   ) {}
 
   /** Every chat the user has, latest first. */
@@ -123,6 +125,8 @@ export class ChatService {
     const lockKey = `chat:${userId}`;
     const lockToken = await this.locks.acquire(lockKey, LOCK_TTL_MS);
     if (!lockToken) throw new BusyError('Wait for the current reply to finish.');
+    let writing: ReturnType<ReplyService['write']> | undefined;
+    let meter: CostMeter | undefined;
 
     try {
       const { clientMessageId } = input;
@@ -162,8 +166,9 @@ export class ChatService {
       send('typing', {});
       const emit = (t: string) => t && send('token', { t });
       let reply: { text: string; media: CompanionMedia | null };
+      meter = this.costs.meter({ kind: 'REPLY', paidBy: premium ? 'PREMIUM' : 'FREE', userId, companionId });
+      const it = (writing = this.replies.write(companion, prepared, abort.signal, meter.add));
       try {
-        const it = this.replies.write(companion, prepared, abort.signal);
         // The LLM request starts immediately; the first token is held back until the
         // simulated typing delay has passed (immersion, vision §3).
         const [, first] = await Promise.all([sleep(this.typingDelay()), it.next()]);
@@ -197,6 +202,7 @@ export class ChatService {
           return tx.message.create({ data: { sessionId: session.id, role: 'COMPANION', content: text, mediaId: media?.id ?? null, createdAt: new Date() } });
         });
         const view = toMessageView(msg, media ? (await this.chatMedia.views(userId, [media])).get(media.id)! : null);
+        await meter.save(); // the allowance depends on it
         send('done', { message: view, allowance: await this.entitlements.messageAllowance(userId, premium) });
         // The full memory is part of Premium; free chats remember only the basics.
         void this.memory.update(session.id, premium);
@@ -205,6 +211,10 @@ export class ChatService {
         send('error', errorPayload(e, 'INTERNAL_ERROR'));
       }
     } finally {
+      // Closes the model's stream if they left halfway. What it wrote until then still costs money, so it is counted
+      // before the next message may start.
+      await writing?.return(undefined as never).catch(() => undefined);
+      await meter?.save();
       await this.locks.release(lockKey, lockToken).catch((e: unknown) => this.logger.error(`lock release failed: ${String(e)}`));
       if (res.headersSent && !res.writableEnded) res.end();
     }

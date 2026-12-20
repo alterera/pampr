@@ -93,6 +93,7 @@ model User {
   chatSessions  ChatSession[]
   orders        PaymentOrder[]
   subscriptions Subscription[]
+  aiCosts       AiCost[]
   redemptions   CouponRedemption[]
   mediaUnlocks  ChatMediaUnlock[]
   follows       Follow[]
@@ -359,13 +360,58 @@ model Message {
 }
 
 // Singleton (id = 1). What free and Premium users get per day (India time). Edited in Admin.
+enum AiCostKind {
+  REPLY
+  MEMORY
+  FIRST_MESSAGE
+  IMAGE
+  VIDEO
+  CAPTION
+  TEST
+}
+
+// Whose budget a cost belongs to: the user's Premium, the shared free budget, or ours.
+enum AiCostPayer {
+  PREMIUM
+  FREE
+  ADMIN
+}
+
+// One row per AI call, also for calls that failed halfway. Limits and profit are worked out from these.
+model AiCost {
+  id               String      @id @default(uuid()) @db.Uuid
+  kind             AiCostKind
+  paidBy           AiCostPayer
+  userId           String?     @db.Uuid
+  companionId      String?     @db.Uuid
+  model            String
+  promptTokens     Int         @default(0)
+  completionTokens Int         @default(0)
+  costMicros       Int // millionths of a rupee
+  estimated        Boolean     @default(false) // the provider didn't report a price
+  createdAt        DateTime    @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, paidBy, createdAt])
+  @@index([paidBy, createdAt])
+  @@index([createdAt])
+  @@map("ai_costs")
+}
+
 model BillingSettings {
   id                   Int      @id @default(1)
   freeFirstDayMessages Int      @default(40)
   freeDailyMessages    Int      @default(10)
-  premiumDailyMessages Int      @default(300) // fair use
+  premiumDailyMessages Int      @default(100)
   freeMediaTrial       Int      @default(1) // chat photos/videos a free user can open, ever
   companionsWriteFirst Boolean  @default(true) // see chat/first-message.service.ts
+  // Never shown to users (admin/costs.controller.ts):
+  freeDailyBudgetInr   Float    @default(200) // AI cost of all free users together, per day
+  messageCostInr       Float    @default(0.045) // what one message costs, memory included
+  usdInr               Float    @default(90)
+  gstPct               Float    @default(18)
+  feePct               Float    @default(2)
   updatedAt            DateTime @updatedAt
 
   @@map("billing_settings")
@@ -435,6 +481,7 @@ model SubscriptionPlan {
   durationDays Int
   priceInr     Int // one-time price for the whole period
   badge        String?
+  aiBudgetInr  Float // the most AI one purchase may use, in rupees
   isActive     Boolean @default(true)
   sortOrder    Int     @default(0)
 
@@ -453,6 +500,7 @@ model Subscription {
   // Price snapshot at checkout: later admin edits never change what this purchase cost.
   listPriceInr       Int
   firstChargeInr     Int // amount paid (promo applied)
+  aiBudgetInr        Float // AI this Premium may use from currentPeriodStart on; buying more adds to it
   couponId           String?            @db.Uuid
   currentPeriodStart DateTime?
   currentPeriodEnd   DateTime?

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { AiService, AiUnavailableError, type ChatMessage } from '../src/ai/ai.service.js';
+import type { AiUsage } from '../src/ai/usage.js';
 import { startOfIstDay } from '../src/subscriptions/entitlements.service.js';
 import { createTestApp, signToken, TEST_ADMIN_EMAIL } from './helpers/test-app.js';
 
@@ -13,22 +14,28 @@ class FakeAi {
   models: (string | undefined)[] = [];
   /** These models answer with an error. */
   broken: string[] = [];
+  /** What the provider charges for a reply. */
+  costUsd = 0.0004;
   mode: 'ok' | 'fail' | 'empty' | 'slow' = 'ok';
   reply = ['Haan ', 'bilkul, ', 'chai pe ', 'chalte hain!'];
   assertConfigured() {}
   get summaryModel() {
     return 'test/summary';
   }
-  async *stream(messages: ChatMessage[], opts: { signal?: AbortSignal; model?: string } = {}) {
+  async *stream(messages: ChatMessage[], opts: { signal?: AbortSignal; model?: string; onUsage?: (u: AiUsage) => void } = {}) {
     this.calls.push(messages);
     this.models.push(opts.model);
     if (opts.model && this.broken.includes(opts.model)) throw new AiUnavailableError('boom');
     if (this.mode === 'fail') throw new AiUnavailableError('boom');
     if (this.mode === 'empty') return;
-    for (const t of this.reply) {
-      if (this.mode === 'slow') await new Promise((r) => setTimeout(r, 300));
-      if (opts.signal?.aborted) throw new Error('aborted');
-      yield t;
+    try {
+      for (const t of this.reply) {
+        if (this.mode === 'slow') await new Promise((r) => setTimeout(r, 300));
+        if (opts.signal?.aborted) throw new Error('aborted');
+        yield t;
+      }
+    } finally {
+      opts.onUsage?.({ model: opts.model ?? 'test/model', promptTokens: 1000, completionTokens: 40, costUsd: this.costUsd });
     }
   }
   async complete() {
@@ -277,6 +284,7 @@ describe('Chat: streaming replies, daily limits', () => {
     ac.abort();
     await new Promise((r) => setTimeout(r, 1_500));
     expect(await messageCount(id)).toBe(0);
+    expect(await ctx.prisma.aiCost.count({ where: { userId: id, kind: 'REPLY' } })).toBe(1); // it still cost money
     ai.mode = 'ok';
     await send(token).expect(200); // lock was released
     expect(await messageCount(id)).toBe(2);
@@ -306,5 +314,76 @@ describe('Chat: streaming replies, daily limits', () => {
     expect(new Set(ids).size).toBe(120);
     const other = await newUser();
     await http().get(`/chat/${companionId}/earlier?before=${firstId}`).set(auth(other.token)).expect(404);
+  });
+
+  describe('AI costs', () => {
+    const buy = (id: string) => http().post('/admin/subscriptions/grant').set(auth(adminToken)).send({ email: `${id}@test.pampr`, planCode: 'd7' }).expect(201);
+    const me = async (token: string) => (await http().get('/me').set(auth(token)).expect(200)).body.data;
+
+    it('writes down what a reply cost, in rupees, and who paid for it', async () => {
+      const { id, token } = await newUser();
+      await send(token).expect(200);
+      const [row] = await ctx.prisma.aiCost.findMany({ where: { userId: id } });
+      expect(row).toMatchObject({ kind: 'REPLY', paidBy: 'FREE', companionId, promptTokens: 1000, costMicros: 36_000, estimated: false }); // $0.0004 × ₹90
+    });
+
+    it('Premium that used up its AI budget drops to the free number of messages, and says so', async () => {
+      const { id, token } = await newUser();
+      await buy(id);
+      expect((await me(token)).messages.limit).toBe(100);
+
+      // Costs from before the purchase don't count against it.
+      await ctx.prisma.aiCost.create({ data: { kind: 'REPLY', paidBy: 'PREMIUM', userId: id, model: 'm', costMicros: 500e6, createdAt: new Date(Date.now() - 86_400_000) } });
+      await send(token).expect(200);
+      expect((await me(token)).messages).toMatchObject({ limit: 100, used: 1 });
+
+      ai.costUsd = 0.8; // ₹72, over the ₹70 of the 7-day plan
+      const events = parseSse((await send(token).expect(200)).body as string);
+      ai.costUsd = 0.0004;
+      expect(events.at(-1)!.data.allowance).toMatchObject({ limit: 10, used: 2 });
+      await seedMessages(id, 8, new Date());
+      const res = await post(token).expect(429);
+      expect(res.body.error).toMatchObject({ code: 'FAIR_USE_LIMIT' });
+      expect(res.body.error.message).toContain('10 a day until it ends');
+
+      await ctx.prisma.subscription.updateMany({ where: { userId: id }, data: { aiBudgetInr: { increment: 70 } } });
+      await send(token).expect(200); // more budget, normal limit again
+    });
+
+    it('free users share one daily budget, and Premium is not affected by it', async () => {
+      const free = await newUser();
+      const paying = await newUser();
+      await buy(paying.id);
+      const budget = (freeDailyBudgetInr: number) => http().patch('/admin/costs/settings').set(auth(adminToken)).send({ freeDailyBudgetInr }).expect(200);
+      await budget(0);
+      const calls = ai.calls.length;
+      const res = await post(free.token).expect(402);
+      expect(res.body.error).toMatchObject({ code: 'PREMIUM_REQUIRED', message: expect.stringContaining('opens again at midnight') });
+      expect(ai.calls.length).toBe(calls);
+      await send(paying.token).expect(200);
+      await budget(200);
+      await send(free.token).expect(200);
+    });
+
+    it('admin: the report adds up, and settings that would lose money are refused', async () => {
+      const { token } = await newUser();
+      await http().get('/admin/costs').set(auth(token)).expect(403);
+      await http().patch('/admin/costs/settings').set(auth(token)).send({ usdInr: 1 }).expect(403);
+
+      const report = (await http().get('/admin/costs?days=7').set(auth(adminToken)).expect(200)).body.data;
+      expect(report.days).toHaveLength(7);
+      expect(report.days.at(-1).costInr).toBeGreaterThan(0);
+      expect(report.days.reduce((n: number, d: { costInr: number }) => n + d.costInr, 0)).toBeCloseTo(report.total.costInr, 0);
+      expect(report.total.profitInr).toBeCloseTo(report.total.receivedInr - report.total.costInr, 1);
+      for (const p of report.plans) {
+        expect(p.aiBudgetInr).toBeLessThan(p.receivedInr);
+        expect(p.allMessagesInr).toBeLessThan(p.aiBudgetInr);
+      }
+
+      const refused = await http().patch('/admin/plans/m1').set(auth(adminToken)).send({ aiBudgetInr: 280 }).expect(422);
+      expect(refused.body.error.code).toBe('BUDGET_TOO_HIGH');
+      await http().patch('/admin/plans/m1').set(auth(adminToken)).send({ priceInr: 199 }).expect(422);
+      await http().patch('/admin/costs/settings').set(auth(adminToken)).send({ gstPct: 40 }).expect(422);
+    });
   });
 });

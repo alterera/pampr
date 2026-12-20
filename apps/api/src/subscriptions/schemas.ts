@@ -12,7 +12,7 @@ export const checkoutSchema = quoteSchema;
 // ---------- Admin ----------
 
 const limit = (min: number) => z.number().int().min(min).max(100_000);
-/** Daily message limits and free media tries. */
+/** Daily message limits and free media tries. These are public; costs are in admin/costs.controller.ts. */
 export const limitsUpdateSchema = z
   .object({ freeFirstDayMessages: limit(0), freeDailyMessages: limit(0), premiumDailyMessages: limit(1), freeMediaTrial: limit(0), companionsWriteFirst: z.boolean() })
   .partial();
@@ -21,6 +21,7 @@ export const planUpdateSchema = z
   .object({
     priceInr: z.number().int().min(1).max(1_200_000),
     isActive: z.boolean(),
+    aiBudgetInr: z.number().min(0).max(1_000_000),
     badge: z.string().trim().max(24).nullable().transform((v) => (v ? v : null)),
   })
   .partial();

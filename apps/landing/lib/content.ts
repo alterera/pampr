@@ -123,7 +123,7 @@ export const FAQS: { q: string; a: string }[] = [
   { q: 'Who am I talking to?', a: 'An AI character. Every companion is fictional, is written as an adult, and has their own personality, city and stories. Their photos and videos are made with AI too. No real person is replying to you.' },
   { q: 'Who can see my chats?', a: 'They’re never shown publicly or to other users. We store them so your companion can remember you, and an AI provider processes them to write each reply. The privacy policy explains this in full.' },
   { q: 'Can I try it for free?', a: 'Yes. You can follow anyone, see free posts and stories, and send a number of messages every day without paying. You get more on your first day.' },
-  { q: 'What does Premium add?', a: 'Unlimited chat, every post, Close Friends stories, and every photo and video they send you. Your companions also remember you for the long run.' },
+  { q: 'What does Premium add?', a: 'Far more messages every day, every post, Close Friends stories, and every photo and video they send you. Your companions also remember you for the long run.' },
   { q: 'Will I be charged again automatically?', a: 'No. You pay once for 7 days, 1 month or 3 months. When it ends, you decide whether to buy it again.' },
   { q: 'What if a reply fails?', a: 'It doesn’t count. A message is used only after a full reply arrives.' },
   { q: 'Which languages can I use?', a: 'Hinglish, Hindi and English. Mix them however you normally talk.' },

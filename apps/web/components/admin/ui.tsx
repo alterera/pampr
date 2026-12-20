@@ -12,8 +12,8 @@ export const ghost = btn('plain');
 /** One block of a page. `hint` says what it's for when the title can't. */
 export function Card({ title, hint, children, action }: { title: string; hint?: ReactNode; children: ReactNode; action?: ReactNode }) {
   return (
-    <section className="rounded-[1.75rem] border border-rule bg-card p-5 sm:p-6">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+    <section className="rounded-[1.75rem] bg-card p-5 sm:p-7">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           <h2 className="title-sm">{title}</h2>
           {hint && <p className="max-w-prose text-[0.9375rem]">{hint}</p>}
@@ -22,6 +22,53 @@ export function Card({ title, hint, children, action }: { title: string; hint?: 
       </div>
       {children}
     </section>
+  );
+}
+
+/** One number worth a glance, inside a <dl>. */
+export function Stat({ label, value, note }: { label: string; value: string; note: string }) {
+  return (
+    <div className="flex flex-col gap-1 border-t border-rule pt-4">
+      <dt className="text-[0.9375rem]">{label}</dt>
+      <dd className="display-light text-[2rem] tabular-nums">{value}</dd>
+      <dd className="text-sm">{note}</dd>
+    </div>
+  );
+}
+
+/** Rows to compare. The first column is the name, the rest line up on the right. Scrolls sideways when it has to. */
+export function DataTable({ head, rows }: { head: string[]; rows: string[][] }) {
+  return (
+    <div tabIndex={0} role="group" aria-label={`Table: ${head.join(', ')}`} className="overflow-x-auto">
+      <table className="w-full text-left text-[0.9375rem]">
+        <thead>
+          <tr>
+            {head.map((h, i) => (
+              <th key={h} scope="col" className={`whitespace-nowrap pb-2 font-normal ${i ? 'pl-5 text-right' : ''}`}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, n) => (
+            <tr key={n} className="border-t border-rule">
+              {r.map((cell, i) =>
+                i ? (
+                  <td key={i} className="whitespace-nowrap py-3 pl-5 text-right tabular-nums text-fg">
+                    {cell}
+                  </td>
+                ) : (
+                  <th key={i} scope="row" className="min-w-36 break-words py-3 font-medium text-fg">
+                    {cell}
+                  </th>
+                ),
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -130,7 +177,7 @@ export function ConfirmButton({
   const [asking, setAsking] = useState(false);
   if (!asking)
     return (
-      <button type="button" className="icon-btn text-muted" disabled={disabled} onClick={() => setAsking(true)} aria-label={label} title={label}>
+      <button type="button" className={typeof children === 'string' ? ghost : 'icon-btn text-muted'} disabled={disabled} onClick={() => setAsking(true)} aria-label={label} title={label}>
         {children}
       </button>
     );
@@ -168,7 +215,7 @@ export function SaveBar({ dirty, busy, error, onReset, label = 'Save changes' }:
   useUnsaved(dirty);
   if (!dirty && !error) return null;
   return (
-    <div className="sticky bottom-28 z-30 md:bottom-5">
+    <div className="sticky bottom-4 z-30">
       <div className="glass-thick sheet-in flex flex-wrap items-center gap-2 rounded-[1.75rem] p-2 pl-5">
         <p role="status" className={`min-w-40 flex-1 text-[0.9375rem] ${error ? 'text-bad' : 'text-fg'}`}>
           {error ?? 'You have unsaved changes.'}

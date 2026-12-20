@@ -16,16 +16,12 @@ const NAV: { href: string; label: string; icon: LucideIcon }[] = [
 ];
 const REFRESH_AFTER_MS = 30_000;
 
-/**
- * The app around every page: a floating tab bar on phones, a sidebar from tablets up. Sends people who aren't signed in
- * to /signin, and new people to /welcome.
- */
-export function Shell({ children }: { children: ReactNode }) {
+/** Only for people who are signed in and set up. Sends the others to /signin or /welcome. */
+export function SignedIn({ children }: { children: ReactNode }) {
   use(browser('The app depends on the signed-in session.'));
   const { status, me, refreshMe } = useApp();
   const router = useRouter();
   const path = usePathname();
-  const inChat = /^\/c\/[^/]+\/chat$/.test(path);
   const isNew = !!me && (!me.ageConfirmed || !me.interestedIn);
 
   useEffect(() => {
@@ -54,9 +50,15 @@ export function Shell({ children }: { children: ReactNode }) {
       </Empty>
     );
   if (!me || isNew) return <FullPageSpinner />;
+  return children;
+}
 
+/** The app around every page: a floating tab bar on phones, a sidebar from tablets up. */
+export function Shell({ children }: { children: ReactNode }) {
+  const path = usePathname();
+  const inChat = /^\/c\/[^/]+\/chat$/.test(path);
   return (
-    <>
+    <SignedIn>
       <a href="#main" className="sr-only z-[60] rounded-full bg-white px-5 py-3 font-medium text-ink focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         Skip to content
       </a>
@@ -65,7 +67,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {children}
       </main>
       {!inChat && <TabBar path={path} />}
-    </>
+    </SignedIn>
   );
 }
 

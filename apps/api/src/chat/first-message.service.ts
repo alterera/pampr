@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AiCostsService } from '../ai/ai-costs.service.js';
 import { AiSettingsService } from '../ai/ai-settings.service.js';
 import { AiService } from '../ai/ai.service.js';
 import type { Env } from '../config/env.js';
@@ -32,6 +33,7 @@ export class FirstMessageService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
     private readonly aiSettings: AiSettingsService,
+    private readonly costs: AiCostsService,
     private readonly entitlements: EntitlementsService,
     private readonly subs: SubscriptionsService,
     private readonly config: ConfigService<Env, true>,
@@ -80,8 +82,7 @@ export class FirstMessageService implements OnModuleInit, OnModuleDestroy {
       const claimed = await this.prisma.user.updateMany({ where: { AND: [{ id: u.id }, due] }, data: { pingedAt: now, pingAnswered: false } });
       if (!claimed.count) continue;
       try {
-        await this.write(u.id, u.follows[Math.floor(Math.random() * u.follows.length)].companionId);
-        written++;
+        if (await this.write(u.id, u.follows[Math.floor(Math.random() * u.follows.length)].companionId)) written++;
       } catch (e) {
         this.logger.warn(`first message failed: ${e instanceof Error ? e.message : String(e)}`);
         await this.prisma.user.update({ where: { id: u.id }, data: { pingAnswered: true } }); // try again tomorrow
@@ -90,17 +91,24 @@ export class FirstMessageService implements OnModuleInit, OnModuleDestroy {
     return written;
   }
 
-  private async write(userId: string, companionId: string) {
+  /** False when the budget that pays for it is used up. */
+  private async write(userId: string, companionId: string): Promise<boolean> {
+    const premium = await this.subs.isPremium(userId);
+    if (!(await this.entitlements.hasBudget(userId, premium))) {
+      await this.prisma.user.update({ where: { id: userId }, data: { pingAnswered: true } });
+      return false;
+    }
     const c = await this.prisma.companion.findUniqueOrThrow({ where: { id: companionId } });
     const session = await this.prisma.chatSession.upsert({ where: { userId_companionId: { userId, companionId } }, create: { userId, companionId }, update: {} });
-    const memory = memoryFor(session, await this.subs.isPremium(userId));
+    const memory = memoryFor(session, premium);
     const today = dayMood(c);
     const recent = await this.prisma.message.findMany({ where: { sessionId: session.id }, orderBy: { createdAt: 'desc' }, take: 8 });
     const history = recent
       .reverse()
       .map((m) => `${m.role === 'USER' ? 'User' : c.name}: ${m.content}`)
       .join('\n');
-    const text = await this.ai.complete(
+    const meter = this.costs.meter({ kind: 'FIRST_MESSAGE', paidBy: premium ? 'PREMIUM' : 'FREE', userId, companionId });
+    const call = this.ai.complete(
       [
         { role: 'system', content: `${PLATFORM_GUARDRAILS}\n\n--- Your character ---\n${characterPrompt(c)}${memory ? `\n\n--- What you remember about them ---\n${memory}` : ''}` },
         {
@@ -108,13 +116,15 @@ export class FirstMessageService implements OnModuleInit, OnModuleDestroy {
           content: `${history ? `Your last messages with this user:\n${history}\n\n` : ''}It is evening and they are not online.${today ? ` Your day so far: ${today}.` : ''} Send them one short text (under 20 words) that makes them want to answer: something from your day, or about what you talked about. Flirty is fine, nothing explicit. Don't guilt them for being away. Write only the message.`,
         },
       ],
-      { model: await this.aiSettings.chatModelFor(c), temperature: c.temperature, maxTokens: 80 },
+      { model: await this.aiSettings.chatModelFor(c), temperature: c.temperature, maxTokens: 80, onUsage: meter.add },
     );
+    const text = await call.finally(meter.save);
     const content = text.replace(/\[\[.*?\]\]/g, '').trim().replace(/^["“]|["”]$/g, '');
     if (!content) throw new Error('empty message');
     await this.prisma.$transaction([
       this.prisma.message.create({ data: { sessionId: session.id, role: 'COMPANION', content } }),
       this.prisma.chatSession.update({ where: { id: session.id }, data: { unread: { increment: 1 } } }),
     ]);
+    return true;
   }
 }

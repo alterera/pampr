@@ -13,7 +13,7 @@ export function PremiumSheet({ reason, onClose }: { reason?: string; onClose: ()
       <div className="flex flex-col gap-6">
         <header className="flex flex-col gap-2 pr-10">
           <h2 className="display-light text-[1.75rem]">{reason ?? 'Get everything'}</h2>
-          <p>Unlimited chat, every post, Close Friends stories, and every photo and video they send you.</p>
+          <p>More messages every day, every post, Close Friends stories, and every photo and video they send you.</p>
         </header>
         <Checkout onPaid={onClose} onPaying={setPaying} />
       </div>

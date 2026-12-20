@@ -1,7 +1,7 @@
 'use client';
 
 import type { AdminCompanion } from '@pampr/contracts';
-import { ArrowLeft, ArrowUpRight, Images, Plus } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Images, MessageCircle, Plus } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Avatar, Button, Empty, Segmented } from '@/components/ui';
@@ -9,19 +9,17 @@ import { CompanionProfileForm, PhotoUploader } from './companion-form';
 import { Personality } from './personality';
 import type { Place } from './place';
 import { PostManager } from './posts';
-import { TestChat } from './test-chat';
 import { Badge } from './ui';
 
 const VIEWS = [
   { value: 'personality', label: 'Personality' },
-  { value: 'test', label: 'Test chat' },
   { value: 'profile', label: 'Profile' },
   { value: 'photos', label: 'Photos' },
   { value: 'posts', label: 'Posts' },
 ] as const;
 
 /** A row of faces to choose from, where the page is about one companion at a time. */
-export function CompanionPicker({ companions, value, onPick }: { companions: AdminCompanion[] | null; value?: string; onPick: (id: string) => void }) {
+export function CompanionPicker({ companions, value, onPick, photos }: { companions: AdminCompanion[] | null; value?: string; onPick: (id: string) => void; photos?: boolean }) {
   if (!companions) return <div className="wait h-24" />;
   return (
     <div role="group" aria-label="Companion" className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0">
@@ -39,7 +37,7 @@ export function CompanionPicker({ companions, value, onPick }: { companions: Adm
               <Avatar src={c.profilePhotoUrl} name={c.name} className="size-12" />
             </span>
             <span className="max-w-full truncate font-medium">{c.name}</span>
-            <span className="text-xs">{c._count?.media ?? 0} live</span>
+            {photos && <span className="text-xs">{c._count?.media ?? 0} live</span>}
           </button>
         );
       })}
@@ -126,6 +124,9 @@ function Detail({ c, view, go, reload }: { c: AdminCompanion; view?: string; go:
         <Button variant="plain" onClick={() => go({ section: 'media', who: c.id })}>
           <Images className="size-4" aria-hidden /> {photos ? `${photos} live in chat` : 'Add chat photos'}
         </Button>
+        <Button variant="plain" onClick={() => go({ section: 'test', who: c.id })}>
+          <MessageCircle className="size-4" aria-hidden /> Test chat
+        </Button>
         {c.isActive && (
           <Link href={`/c/${c.id}`} className="icon-btn" aria-label={`See ${c.name} in the app`} title="See in the app">
             <ArrowUpRight className="size-5" />
@@ -133,11 +134,12 @@ function Detail({ c, view, go, reload }: { c: AdminCompanion; view?: string; go:
         )}
       </Header>
       <Segmented label="What to edit" value={current} options={VIEWS} onChange={(v) => go({ section: 'companions', who: c.id, view: v })} />
-      {current === 'personality' && <Personality key={c.id} companion={c} onSaved={reload} />}
-      {current === 'test' && <TestChat key={c.id} companion={c} compare />}
-      {current === 'profile' && <CompanionProfileForm key={c.id} existing={c} onSaved={reload} />}
-      {current === 'photos' && <PhotoUploader key={c.id} companion={c} onSaved={reload} />}
-      {current === 'posts' && <PostManager key={c.id} companion={c} onChanged={reload} />}
+      <div key={current} className="page-in flex flex-col gap-8">
+        {current === 'personality' && <Personality key={c.id} companion={c} onSaved={reload} />}
+        {current === 'profile' && <CompanionProfileForm key={c.id} existing={c} onSaved={reload} />}
+        {current === 'photos' && <PhotoUploader key={c.id} companion={c} onSaved={reload} />}
+        {current === 'posts' && <PostManager key={c.id} companion={c} onChanged={reload} />}
+      </div>
     </>
   );
 }

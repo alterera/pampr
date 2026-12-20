@@ -1,7 +1,8 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { AppError } from '../common/errors.js';
 import { Prisma, type Subscription, type SubscriptionPlan } from '../generated/prisma/client.js';
 import { PrismaService, type Tx } from '../prisma/prisma.service.js';
-import { addDays, type PlanCode, toPlanView } from './pricing.js';
+import { addDays, budgetFor, netInr, type PlanCode, toPlanView } from './pricing.js';
 import { promoAppError, PromoService, type PromoError } from './promo.service.js';
 
 /** Statuses that can still carry access (until currentPeriodEnd). */
@@ -13,6 +14,8 @@ export interface Quote {
   promoError: PromoError | null;
   dueTodayInr: number;
   durationDays: number;
+  /** Set when a code makes the price so low that the daily messages can't all be covered: how many it includes in total. */
+  includedMessages: number | null;
 }
 
 export function toSubscriptionView(s: Subscription & { plan: SubscriptionPlan }, month: SubscriptionPlan) {
@@ -74,13 +77,21 @@ export class SubscriptionsService {
       if (r.ok) promo = { code: r.coupon.code, description: r.coupon.description, discountInr: r.discountInr };
       else promoError = r.error;
     }
+    const dueTodayInr = plan.priceInr - (promo?.discountInr ?? 0);
     return {
       plan: toPlanView(plan, month),
       promo,
       promoError,
-      dueTodayInr: plan.priceInr - (promo?.discountInr ?? 0),
+      dueTodayInr,
       durationDays: plan.durationDays,
+      includedMessages: promo ? await this.includedMessages(budgetFor(plan, dueTodayInr), plan.durationDays) : null,
     };
+  }
+
+  private async includedMessages(budgetInr: number, days: number) {
+    const s = await this.prisma.billingSettings.findUniqueOrThrow({ where: { id: 1 } });
+    const messages = Math.floor(budgetInr / s.messageCostInr);
+    return messages < s.premiumDailyMessages * days ? messages : null;
   }
 
   /**
@@ -106,7 +117,7 @@ export class SubscriptionsService {
 
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.subscription.create({
-        data: { userId, planId: plan.id, provider, listPriceInr: q.plan.listPriceInr, firstChargeInr: q.dueTodayInr },
+        data: { userId, planId: plan.id, provider, listPriceInr: q.plan.listPriceInr, firstChargeInr: q.dueTodayInr, aiBudgetInr: budgetFor(plan, q.dueTodayInr) },
         include: { plan: true },
       });
       if (promoCode) {
@@ -127,7 +138,7 @@ export class SubscriptionsService {
   /**
    * The one path that turns Premium on: paid Cashfree orders and admin grants both call it.
    * Starts the period, confirms the promo redemption. Idempotent (a purchase activates once).
-   * If the user already has live Premium, the paid days are added to it.
+   * If the user already has live Premium, the paid days and the AI budget are added to it.
    * Pass `tx` to run inside the caller's transaction.
    */
   async activate(subscriptionId: string, tx?: Tx) {
@@ -144,7 +155,7 @@ export class SubscriptionsService {
         await db.subscription.update({ where: { id: sub.id }, data: { status: 'EXPIRED', currentPeriodStart: now, currentPeriodEnd: now } });
         return db.subscription.update({
           where: { id: live.id },
-          data: { currentPeriodEnd: addDays(live.currentPeriodEnd!, sub.plan.durationDays) },
+          data: { currentPeriodEnd: addDays(live.currentPeriodEnd!, sub.plan.durationDays), aiBudgetInr: { increment: sub.aiBudgetInr } },
           include: { plan: true },
         });
       }
@@ -193,8 +204,12 @@ export class SubscriptionsService {
 
   // ---------- Admin ----------
 
-  async updatePlan(code: string, input: { priceInr?: number; isActive?: boolean; badge?: string | null }) {
+  async updatePlan(code: string, input: { priceInr?: number; aiBudgetInr?: number; isActive?: boolean; badge?: string | null }) {
     const plan = await this.findPlan(code, false);
+    const net = netInr(input.priceInr ?? plan.priceInr, await this.prisma.billingSettings.findUniqueOrThrow({ where: { id: 1 } }));
+    if ((input.aiBudgetInr ?? plan.aiBudgetInr) > net) {
+      throw new AppError('BUDGET_TOO_HIGH', `After tax and fees you keep about ₹${Math.floor(net)}, so the AI budget has to be lower than that.`, HttpStatus.UNPROCESSABLE_ENTITY);
+    }
     const updated = await this.prisma.subscriptionPlan.update({ where: { id: plan.id }, data: input });
     return toPlanView(updated, await this.month());
   }
@@ -222,7 +237,7 @@ export class SubscriptionsService {
     const month = await this.month();
     try {
       const sub = await this.prisma.subscription.create({
-        data: { userId: user.id, planId: plan.id, provider: 'manual', listPriceInr: toPlanView(plan, month).listPriceInr, firstChargeInr: plan.priceInr },
+        data: { userId: user.id, planId: plan.id, provider: 'manual', listPriceInr: toPlanView(plan, month).listPriceInr, firstChargeInr: plan.priceInr, aiBudgetInr: plan.aiBudgetInr },
       });
       const active = await this.activate(sub.id);
       return toSubscriptionView(active, month);

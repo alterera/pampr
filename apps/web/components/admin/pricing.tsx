@@ -2,22 +2,47 @@
 
 import type { LimitSettings, SubscriptionPlan } from '@pampr/contracts';
 import { Save } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '@/components/providers';
-import { Toggle } from '@/components/ui';
-import { inr } from '@/lib/plans';
-import { Card, errMsg, Field, ghost, input, primary } from './ui';
+import { Notice, Toggle } from '@/components/ui';
+import { inr, PLAN_ORDER } from '@/lib/plans';
+import { Card, errMsg, Field, ghost, input, SaveBar } from './ui';
 
-/** What each plan costs. Discounts are measured against buying the 1-month plan for the same days. */
-export function PlansCard({ plans, onChanged }: { plans: SubscriptionPlan[]; onChanged: () => Promise<void> }) {
+export function usePlans() {
+  const { call } = useApp();
+  const [plans, setPlans] = useState<SubscriptionPlan[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(
+    () =>
+      call<SubscriptionPlan[]>('/admin/plans')
+        .then((p) => setPlans([...p].sort((x, y) => PLAN_ORDER.indexOf(x.code) - PLAN_ORDER.indexOf(y.code))))
+        .catch((e: unknown) => setError(errMsg(e))),
+    [call],
+  );
+  useEffect(() => {
+    void load();
+  }, [load]);
+  return { plans, error, load };
+}
+
+/** Admin → Plans and limits. Discounts are measured against buying the 1-month plan for the same days. */
+export function PlansAndLimits() {
+  const { plans, error, load } = usePlans();
   return (
-    <Card title="Premium prices">
-      <ul className="flex flex-col divide-y divide-rule">
-        {plans.map((p) => (
-          <PlanRow key={`${p.code}-${p.priceInr}-${p.badge}-${p.isActive}`} plan={p} onSaved={onChanged} />
-        ))}
-      </ul>
-    </Card>
+    <>
+      {error && <Notice>{error}</Notice>}
+      {!plans && !error && <div className="wait h-64" />}
+      {plans && (
+        <Card title="Premium prices" hint="Each price has to cover its AI budget, which is under Costs and profit.">
+          <ul className="flex flex-col divide-y divide-rule">
+            {plans.map((p) => (
+              <PlanRow key={`${p.code}-${p.priceInr}-${p.badge}-${p.isActive}`} plan={p} onSaved={load} />
+            ))}
+          </ul>
+        </Card>
+      )}
+      <LimitsCard />
+    </>
   );
 }
 
@@ -78,44 +103,48 @@ function PlanRow({ plan, onSaved }: { plan: SubscriptionPlan; onSaved: () => Pro
 const LIMITS: { key: Exclude<keyof LimitSettings, 'companionsWriteFirst'>; label: string; hint: string }[] = [
   { key: 'freeFirstDayMessages', label: 'Free messages, first day', hint: 'Enough to see if they click.' },
   { key: 'freeDailyMessages', label: 'Free messages, every day after', hint: 'New ones at midnight, Indian time.' },
-  { key: 'premiumDailyMessages', label: 'Premium messages a day', hint: 'Sold as unlimited. This stops bots.' },
+  { key: 'premiumDailyMessages', label: 'Premium messages a day', hint: 'Shown to people before they pay. Keep it covered by every plan’s AI budget.' },
   { key: 'freeMediaTrial', label: 'Free chat photos to try', hint: 'Once per person.' },
 ];
 
-/** The free limits, and whether companions may write first. */
-export function LimitsCard() {
-  const { call } = useApp();
+/** How much everyone may send, and whether companions may write first. */
+function LimitsCard() {
+  const { call, toast } = useApp();
+  const [saved, setSaved] = useState<LimitSettings | null>(null);
   const [v, setV] = useState<LimitSettings | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const show = useCallback((s: LimitSettings) => {
+    setSaved(s);
+    setV(s);
+  }, []);
   useEffect(() => {
     call<LimitSettings>('/admin/billing')
-      .then(setV)
-      .catch((e: unknown) => setMsg(errMsg(e)));
-  }, [call]);
+      .then(show)
+      .catch((e: unknown) => setError(errMsg(e)));
+  }, [call, show]);
 
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    setMsg(null);
+    setError(null);
     try {
-      setV(await call<LimitSettings>('/admin/billing', { method: 'PATCH', body: v }));
-      setMsg('Saved.');
+      show(await call<LimitSettings>('/admin/billing', { method: 'PATCH', body: v }));
+      toast('Saved.');
     } catch (err) {
-      setMsg(errMsg(err));
+      setError(errMsg(err));
     } finally {
       setBusy(false);
     }
   }
 
+  if (!v) return error ? <Notice>{error}</Notice> : <div className="wait h-64" />;
   return (
-    <Card title="What’s free">
-      {!v ? (
-        msg ? <p className="text-bad">{msg}</p> : <div className="wait h-40" />
-      ) : (
-        <form onSubmit={save} className="flex flex-col gap-5">
-          <div className="grid gap-4 sm:grid-cols-2">
+    <form onSubmit={save} className="flex flex-col gap-8">
+      <Card title="Limits">
+        <div className="flex flex-col gap-6">
+          <div className="grid gap-5 sm:grid-cols-2">
             {LIMITS.map(({ key, label, hint }) => (
               <Field key={key} label={label} hint={hint}>
                 <input className={input} type="number" min={0} value={v[key]} onChange={(e) => setV({ ...v, [key]: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
@@ -128,14 +157,9 @@ export function LimitsCard() {
             </p>
             <Toggle checked={v.companionsWriteFirst} onChange={(companionsWriteFirst) => setV({ ...v, companionsWriteFirst })} label="Companions write first" />
           </div>
-          <div className="flex items-center gap-3">
-            <button className={primary} disabled={busy}>
-              <Save className="size-4" /> Save
-            </button>
-            {msg && <span>{msg}</span>}
-          </div>
-        </form>
-      )}
-    </Card>
+        </div>
+      </Card>
+      <SaveBar dirty={JSON.stringify(v) !== JSON.stringify(saved)} busy={busy} error={error} onReset={() => setV(saved)} />
+    </form>
   );
 }

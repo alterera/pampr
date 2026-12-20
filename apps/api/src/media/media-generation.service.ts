@@ -1,8 +1,10 @@
 import { HttpStatus, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
+import { AiCostsService } from '../ai/ai-costs.service.js';
 import { AiSettingsService } from '../ai/ai-settings.service.js';
 import { AiService } from '../ai/ai.service.js';
+import { NanoGptCatalogService } from '../ai/nanogpt-catalog.service.js';
 import { AppError } from '../common/errors.js';
 import type { Env } from '../config/env.js';
 import type { Companion, CompanionMedia } from '../generated/prisma/client.js';
@@ -64,6 +66,8 @@ export class MediaGenerationService implements OnModuleInit, OnModuleDestroy {
     private readonly storage: StorageService,
     private readonly ai: AiService,
     private readonly aiSettings: AiSettingsService,
+    private readonly costs: AiCostsService,
+    private readonly catalog: NanoGptCatalogService,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
@@ -98,6 +102,7 @@ export class MediaGenerationService implements OnModuleInit, OnModuleDestroy {
     );
     const outputs = json.data ?? [];
     if (!outputs.length) throw providerError('NanoGPT returned no images.');
+    await this.costs.media({ kind: 'IMAGE', paidBy: 'ADMIN', companionId: companion.id }, model, this.catalog.imagePrice(model, input.size) * outputs.length);
 
     const created: CompanionMedia[] = [];
     for (const out of outputs) {
@@ -160,6 +165,7 @@ export class MediaGenerationService implements OnModuleInit, OnModuleDestroy {
     );
     const runId = job.runId ?? job.id;
     if (!runId) throw providerError('NanoGPT did not return a job id.');
+    await this.costs.media({ kind: 'VIDEO', paidBy: 'ADMIN', companionId: companion.id }, model, this.catalog.videoPrice(model, input.duration, input.resolution));
 
     // Poster for the locked bubble: a fresh blurred copy of the first frame.
     const id = randomUUID();

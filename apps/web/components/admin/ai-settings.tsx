@@ -1,49 +1,58 @@
 'use client';
 
-import { Save } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '@/components/providers';
+import { Notice } from '@/components/ui';
 import type { AiSettings } from '@pampr/contracts';
 import { ModelPicker } from './model-picker';
-import { Card, errMsg, Field, primary } from './ui';
+import { Card, errMsg, Field, SaveBar } from './ui';
+
+const toDraft = (s: AiSettings | null) => ({
+  chatModel: s?.chatModel ?? '',
+  crisisModel: s?.crisisModel ?? '',
+  summaryModel: s?.summaryModel ?? '',
+  imageModel: s?.imageModel ?? '',
+  videoModel: s?.videoModel ?? '',
+});
 
 /** Admin → AI models: which NanoGPT models Pampr uses by default. */
 export function AiSettingsAdmin() {
-  const { call } = useApp();
+  const { call, toast } = useApp();
   const [s, setS] = useState<AiSettings | null>(null);
-  const [draft, setDraft] = useState({ chatModel: '', crisisModel: '', summaryModel: '', imageModel: '', videoModel: '' });
-  const [msg, setMsg] = useState<string | null>(null);
+  const [draft, setDraft] = useState(() => toDraft(null));
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     call<AiSettings>('/admin/ai/settings')
       .then((v) => {
         setS(v);
-        setDraft({ chatModel: v.chatModel ?? '', crisisModel: v.crisisModel ?? '', summaryModel: v.summaryModel ?? '', imageModel: v.imageModel, videoModel: v.videoModel });
+        setDraft(toDraft(v));
       })
-      .catch((e: unknown) => setMsg(errMsg(e)));
+      .catch((e: unknown) => setError(errMsg(e)));
   }, [call]);
 
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    setMsg(null);
+    setError(null);
     try {
       const v = await call<AiSettings>('/admin/ai/settings', { method: 'PATCH', body: draft });
       setS(v);
-      setMsg('Saved. New messages use these models right away.');
+      setDraft(toDraft(v));
+      toast('Saved. New messages use these models right away.');
     } catch (err) {
-      setMsg(errMsg(err));
+      setError(errMsg(err));
     } finally {
       setBusy(false);
     }
   }
 
-  if (!s) return msg ? <p className="rounded-xl bg-bad/10 p-4 text-sm text-bad">{msg}</p> : <div className="h-64 wait" />;
+  if (!s) return error ? <Notice>{error}</Notice> : <div className="wait h-64" />;
   const set = (k: keyof typeof draft) => (v: string) => setDraft((d) => ({ ...d, [k]: v }));
 
   return (
-    <form onSubmit={save} className="flex flex-col gap-6">
+    <form onSubmit={save} className="flex flex-col gap-8">
       <Card title="Chat">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Default chat model" hint="Used by every companion without its own model (set one under Companions, Profile).">
@@ -57,7 +66,7 @@ export function AiSettingsAdmin() {
           </Field>
         </div>
       </Card>
-      <Card title="Media generation">
+      <Card title="Photos and videos">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Image model" hint="Must accept reference images so companions keep the same face.">
             <ModelPicker kind="image" value={draft.imageModel} onChange={set('imageModel')} onlyReference />
@@ -67,12 +76,7 @@ export function AiSettingsAdmin() {
           </Field>
         </div>
       </Card>
-      <div className="flex items-center gap-3">
-        <button className={primary} disabled={busy || !draft.imageModel || !draft.videoModel}>
-          <Save className="size-4" /> Save models
-        </button>
-        {msg && <span className="text-sm text-fg">{msg}</span>}
-      </div>
+      <SaveBar dirty={JSON.stringify(draft) !== JSON.stringify(toDraft(s))} busy={busy} error={error} onReset={() => setDraft(toDraft(s))} />
     </form>
   );
 }

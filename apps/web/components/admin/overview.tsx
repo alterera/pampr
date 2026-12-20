@@ -1,26 +1,16 @@
 import type { AdminCompanion, AdminOverview } from '@pampr/contracts';
 import { ChevronRight } from 'lucide-react';
-import { Avatar } from '@/components/ui';
+import { Avatar, Notice } from '@/components/ui';
 import { inr } from '@/lib/plans';
 import type { Place } from './place';
-import { Badge, Card } from './ui';
+import { Badge, Card, Stat } from './ui';
 
 const n = (v: number) => v.toLocaleString('en-IN');
-
-function Stat({ label, value, note }: { label: string; value: string; note: string }) {
-  return (
-    <div className="flex flex-col gap-1 rounded-[1.75rem] border border-rule bg-card p-5">
-      <dt className="text-[0.9375rem]">{label}</dt>
-      <dd className="display-light text-[2rem] tabular-nums">{value}</dd>
-      <dd className="text-sm">{note}</dd>
-    </div>
-  );
-}
 
 /** First admin page: the few numbers that matter, what is waiting, and which companions aren't ready. */
 export function Overview({ data, companions, go }: { data: AdminOverview | null; companions: AdminCompanion[] | null; go: (p: Place) => void }) {
   if (!data || !companions) return <div className="wait h-96" />;
-  const { users, messages, premium, todo } = data;
+  const { users, messages, premium, todo, freeBudget } = data;
   const share = users.total ? Math.round((premium.payingUsers / users.total) * 1000) / 10 : 0;
   const tasks: { count: number; text: string; to: Place }[] = [
     { count: todo.reports, text: todo.reports === 1 ? 'report to look at' : 'reports to look at', to: { section: 'reports' } },
@@ -32,7 +22,16 @@ export function Overview({ data, companions, go }: { data: AdminOverview | null;
 
   return (
     <>
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {freeBudget.spentInr >= freeBudget.budgetInr * 0.8 && (
+        <Notice tone="warn">
+          Free users have used {inr(Math.round(freeBudget.spentInr))} of today’s {inr(freeBudget.budgetInr)} AI budget.{' '}
+          {freeBudget.spentInr >= freeBudget.budgetInr ? 'Free chat waits until midnight.' : 'Free chat stops for the day when it’s gone.'}{' '}
+          <button type="button" onClick={() => go({ section: 'costs', view: 'budgets' })} className="inline-link cursor-pointer">
+            Change it
+          </button>
+        </Notice>
+      )}
+      <dl className="grid gap-x-8 gap-y-6 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Active this week" value={n(users.active7d)} note={`${n(users.total)} people in all, ${n(users.new7d)} new this week`} />
         <Stat label="Messages today" value={n(messages.today)} note={`${n(messages.last7d)} in the last 7 days`} />
         <Stat label="Premium now" value={n(premium.active)} note={`${share}% of everyone has ever paid`} />

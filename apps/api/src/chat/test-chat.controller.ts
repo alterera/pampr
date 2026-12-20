@@ -1,6 +1,7 @@
 import type { TestChatReply } from '@pampr/contracts';
 import { Body, Controller, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
+import { AiCostsService } from '../ai/ai-costs.service.js';
 import { AiSettingsService } from '../ai/ai-settings.service.js';
 import { AiService } from '../ai/ai.service.js';
 import { Roles } from '../auth/decorators.js';
@@ -33,6 +34,7 @@ export class TestChatController {
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
     private readonly aiSettings: AiSettingsService,
+    private readonly costs: AiCostsService,
     private readonly replies: ReplyService,
     private readonly storage: StorageService,
   ) {}
@@ -61,10 +63,14 @@ export class TestChatController {
     });
 
     const started = Date.now();
-    const it = this.replies.write(companion, prepared);
-    let r = await it.next();
-    while (!r.done) r = await it.next();
-    const { text, media } = r.value;
+    const meter = this.costs.meter({ kind: 'TEST', paidBy: 'ADMIN', companionId: id });
+    const it = this.replies.write(companion, prepared, undefined, meter.add);
+    const read = async () => {
+      let r = await it.next();
+      while (!r.done) r = await it.next();
+      return r.value;
+    };
+    const { text, media } = await read().finally(meter.save);
     return {
       reply: text,
       media: media && { id: media.id, type: media.type, caption: media.caption, url: media.privatePath ? await this.storage.signedUrl(media.privatePath, 15 * 60) : null },

@@ -6,7 +6,7 @@ export type PlanCode = (typeof PLAN_CODES)[number];
 /** Lowest amount any first charge can reach after a promo (₹). */
 export const MIN_CHARGE_INR = 1;
 
-const LABELS: Record<PlanCode, string> = { d7: '7 days', m1: '1 month', m3: '3 months' };
+export const PLAN_LABELS: Record<PlanCode, string> = { d7: '7 days', m1: '1 month', m3: '3 months' };
 
 /**
  * Public view of a plan. "% off" compares it with buying the 1-month plan for the same number of days,
@@ -17,7 +17,7 @@ export function toPlanView(p: SubscriptionPlan, month: Pick<SubscriptionPlan, 'p
   const listPriceInr = Math.max(p.priceInr, Math.round((month.priceInr / month.durationDays) * p.durationDays));
   return {
     code,
-    label: LABELS[code],
+    label: PLAN_LABELS[code],
     durationDays: p.durationDays,
     priceInr: p.priceInr,
     listPriceInr,
@@ -35,6 +35,15 @@ export function couponDiscount(c: Pick<Coupon, 'type' | 'value' | 'maxDiscountIn
   if (c.type === 'PERCENT' && c.maxDiscountInr != null) d = Math.min(d, c.maxDiscountInr);
   return Math.max(0, Math.min(d, priceInr - MIN_CHARGE_INR));
 }
+
+/** What is left of a payment: prices include GST, and Cashfree takes its fee (plus GST) from the full amount. */
+export function netInr(priceInr: number, s: { gstPct: number; feePct: number }): number {
+  const gst = 1 + s.gstPct / 100;
+  return priceInr / gst - priceInr * (s.feePct / 100) * gst;
+}
+
+/** The AI a purchase may use shrinks with a discount, so no code can sell Premium at a loss. */
+export const budgetFor = (plan: Pick<SubscriptionPlan, 'aiBudgetInr' | 'priceInr'>, paidInr: number) => plan.aiBudgetInr * Math.min(1, paidInr / plan.priceInr);
 
 /** Codes are case- and whitespace-insensitive; stored uppercase. */
 export const normalizeCode = (raw: string) => raw.replace(/\s+/g, '').toUpperCase();

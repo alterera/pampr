@@ -285,7 +285,7 @@ function Conversation({ id }: { id: string }) {
               <p className="text-center text-sm">
                 {remaining} free {remaining === 1 ? 'message' : 'messages'} left today.{' '}
                 <button type="button" onClick={() => openPremium()} className="inline-link cursor-pointer">
-                  Go unlimited
+                  Get more
                 </button>
               </p>
             )}

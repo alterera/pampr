@@ -2,6 +2,7 @@ import type { Closeness, ReplyMood } from '@pampr/contracts';
 import { Injectable } from '@nestjs/common';
 import { AiSettingsService } from '../ai/ai-settings.service.js';
 import { AiService, type ChatMessage } from '../ai/ai.service.js';
+import type { AiUsage } from '../ai/usage.js';
 import type { Companion, CompanionMedia, Post } from '../generated/prisma/client.js';
 import { ChatMediaService, type MediaPlan } from './chat-media.service.js';
 import { asksAboutThem, closenessFor, directions, lengthFor, readMood, ReplyShaper, type Length } from './director.js';
@@ -90,7 +91,7 @@ export class ReplyService {
   }
 
   /** Yields the text as it's written; returns the whole reply and the photo or video that goes with it. */
-  async *write(companion: Companion, p: PreparedReply, signal?: AbortSignal): AsyncGenerator<string, { text: string; media: CompanionMedia | null }> {
+  async *write(companion: Companion, p: PreparedReply, signal?: AbortSignal, onUsage?: (u: AiUsage) => void): AsyncGenerator<string, { text: string; media: CompanionMedia | null }> {
     const models = await this.aiSettings.replyModels(companion, p.mood === 'CRISIS');
     const tags = new MediaTagFilter();
     const shaper = new ReplyShaper(p.length);
@@ -103,7 +104,7 @@ export class ReplyService {
     for (const [i, model] of models.entries()) {
       const last = i === models.length - 1;
       try {
-        for await (const chunk of this.ai.stream(p.messages, { model, temperature: companion.temperature, topP: companion.topP, maxTokens: companion.maxTokens, signal })) {
+        for await (const chunk of this.ai.stream(p.messages, { model, temperature: companion.temperature, topP: companion.topP, maxTokens: companion.maxTokens, signal, onUsage })) {
           const out = shape(tags.push(chunk));
           if (out) yield out;
           if (shaper.done) break;

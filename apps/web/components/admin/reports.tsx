@@ -3,8 +3,9 @@
 import type { AdminReport } from '@pampr/contracts';
 import { useEffect, useState } from 'react';
 import { useApp } from '@/components/providers';
+import { Empty, Notice } from '@/components/ui';
 import { formatDate } from '@/lib/plans';
-import { Card, errMsg, ghost } from './ui';
+import { errMsg, ghost } from './ui';
 
 const REASON: Record<string, string> = {
   UNDERAGE: 'Looks or sounds under 18',
@@ -14,7 +15,7 @@ const REASON: Record<string, string> = {
   OTHER: 'Something else',
 };
 
-/** Reports tab: what users flagged, newest first. */
+/** Admin → Reports: what users flagged, newest first. */
 export function Reports() {
   const { call } = useApp();
   const [list, setList] = useState<AdminReport[] | null>(null);
@@ -36,10 +37,10 @@ export function Reports() {
   }
 
   return (
-    <Card title="Open reports">
-      {error && <p className="text-bad">{error}</p>}
+    <>
+      {error && <Notice>{error}</Notice>}
       {!list && !error && <div className="wait h-40" />}
-      {list?.length === 0 && <p>Nothing to look at.</p>}
+      {list?.length === 0 && <Empty title="All clear">There are no open reports.</Empty>}
       <ul className="flex flex-col gap-4">
         {list?.map((r) => (
           <li key={r.id} className="flex flex-wrap gap-4 border-t border-rule pt-4 first:border-0 first:pt-0">
@@ -60,6 +61,6 @@ export function Reports() {
           </li>
         ))}
       </ul>
-    </Card>
+    </>
   );
 }

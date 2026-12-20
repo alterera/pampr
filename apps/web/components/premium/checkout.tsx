@@ -133,6 +133,7 @@ export function Checkout({ onPaid, onPaying }: { onPaid?: () => void; onPaying?:
       </fieldset>
 
       <PromoCode code={code} problem={quote?.promoError?.message ?? null} discount={quote?.promo?.discountInr ?? 0} onApply={apply} onRemove={() => setCode(null)} />
+      {quote?.includedMessages != null && <p>At this price, Premium includes {quote.includedMessages.toLocaleString('en-IN')} messages in total. After that it’s the free number a day.</p>}
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
       <Button busy={busy} disabled={!quote} onClick={() => void pay()} className="min-h-13 text-base">
         {quote ? `Pay ${inr(quote.dueTodayInr)}` : 'Pay'}
