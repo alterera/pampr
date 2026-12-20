@@ -44,7 +44,15 @@ export function Reports() {
       <ul className="flex flex-col gap-4">
         {list?.map((r) => (
           <li key={r.id} className="flex flex-wrap gap-4 border-t border-rule pt-4 first:border-0 first:pt-0">
-            {r.postPreviewUrl && <img src={r.postPreviewUrl} alt="Reported post" className="h-28 w-24 rounded-2xl object-cover" />}
+            {r.media?.url && (
+              <a href={r.media.url} target="_blank" rel="noreferrer" aria-label="Open full size">
+                {r.media.type === 'VIDEO' ? (
+                  <video src={r.media.url} muted playsInline preload="metadata" className="h-28 w-24 rounded-2xl object-cover" />
+                ) : (
+                  <img src={r.media.url} alt="Reported photo" className="h-28 w-24 rounded-2xl object-cover" />
+                )}
+              </a>
+            )}
             <div className="flex min-w-60 flex-1 flex-col gap-1">
               <p className="font-medium text-fg">
                 {r.companionName}: {REASON[r.reason] ?? r.reason}

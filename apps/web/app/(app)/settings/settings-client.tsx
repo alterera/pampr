@@ -37,7 +37,7 @@ export function Settings() {
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-10 px-4 pt-8 sm:px-8 md:pt-12">
-      <PageTitle sub={me.email}>You</PageTitle>
+      <PageTitle sub={me.email}>Profile</PageTitle>
 
       {me.premium ? (
         <section className="flex flex-col gap-4 rounded-[1.75rem] bg-card p-6 sm:flex-row sm:items-center">
@@ -68,7 +68,7 @@ export function Settings() {
         <Row label="Show me">
           <Segmented label="Show me" value={me.interestedIn!} options={WHO} onChange={(v) => void save({ interestedIn: v })} />
         </Row>
-        <Row label="They can write first" hint="At most one message a day, from someone you follow.">
+        <Row label="They can write first" hint="At most one message a day, from someone you chat with.">
           <Toggle label="They can write first" checked={me.allowPings} onChange={(v) => void save({ allowPings: v })} />
         </Row>
       </section>
@@ -92,7 +92,10 @@ export function Settings() {
         <Button variant="plain" onClick={() => void signOut()} className="self-start">
           Sign out
         </Button>
-        <p className="text-sm">Everyone you meet on Pampr is a fictional adult character, written and drawn with AI. If you’re going through a hard time, please talk to someone who can help: Tele-MANAS is free, day and night, on 14416.</p>
+        <p className="text-sm">
+          Everyone you meet on Pampr is a fictional adult character, written and drawn with AI. If you’re going through a hard time, please talk to someone who can help: Tele-MANAS is free, day and
+          night, on 14416.
+        </p>
       </div>
     </div>
   );

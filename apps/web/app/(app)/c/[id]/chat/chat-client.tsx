@@ -1,15 +1,15 @@
 'use client';
 
-import type { ChatHistory, ChatMediaUnlockResult, ChatMediaView, ChatMessageView, ChatView, CompanionProfile, MessageAllowance } from '@pampr/contracts';
-import { ArrowLeft, Flag, X } from 'lucide-react';
+import type { ChatHistory, ChatMessageView, ChatView, CompanionProfile, MessageAllowance } from '@pampr/contracts';
+import { ArrowLeft, Flag } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Composer } from '@/components/chat/composer';
-import { fromView, MediaMessage, Message, QuotedPost, Typing, type Msg } from '@/components/chat/message';
-import { Modal } from '@/components/modal';
+import { fromView, MediaMessage, Message, Typing, type Msg } from '@/components/chat/message';
+import { useOpenMedia } from '@/components/media';
 import { errorText, useApp } from '@/components/providers';
-import { AiTag, Avatar, Button, ButtonLink, Empty, FullPageSpinner, Spinner } from '@/components/ui';
+import { AiTag, Avatar, Button, ButtonLink, Empty, FullPageSpinner } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { clock } from '@/lib/time';
 
@@ -26,7 +26,7 @@ export function Chat() {
 }
 
 function Conversation({ id }: { id: string }) {
-  const { me, call, stream, refreshMe, setAllowance, openPremium, report, reply, setReply, handleError } = useApp();
+  const { me, call, stream, refreshMe, setAllowance, openPremium, report, handleError } = useApp();
   const [c, setC] = useState<CompanionProfile | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -36,11 +36,8 @@ function Conversation({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [typing, setTyping] = useState(false);
-  const [unlocking, setUnlocking] = useState<string | null>(null);
-  const [viewing, setViewing] = useState<{ media: ChatMediaView; url: string | null } | null>(null);
   const abort = useRef<AbortController | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const quote = reply?.companionId === id ? reply.post : null;
   const premium = !!me?.premium;
   const { remaining, limit, resetsAt, includedLeft } = me!.messages;
 
@@ -70,7 +67,7 @@ function Conversation({ id }: { id: string }) {
     if (!el) return;
     el.scrollTo({ top: el.scrollHeight - (fromBottom.current ?? 0) });
     fromBottom.current = null;
-  }, [msgs, typing, c, quote]);
+  }, [msgs, typing, c]);
 
   async function loadEarlier() {
     const first = msgs.find((m) => m.id);
@@ -89,25 +86,24 @@ function Conversation({ id }: { id: string }) {
     }
   }
 
-  async function send(raw: string, replyTo = quote) {
+  async function send(raw: string) {
     const content = raw.trim();
     if (!content || sending) return;
     if (!premium && remaining < 1) return openPremium(`That’s your ${limit} free messages for today.`);
-    const mine: Msg = { key: nextKey(), mine: true, text: content, at: new Date().toISOString(), replyTo };
+    const mine: Msg = { key: nextKey(), mine: true, text: content, at: new Date().toISOString() };
     const key = nextKey();
     const upsert = (make: (old: Msg | undefined) => Msg) => setMsgs((all) => (all.some((m) => m.key === key) ? all.map((m) => (m.key === key ? make(m) : m)) : [...all, make(undefined)]));
     const fail = (message: string) => setMsgs((all) => all.filter((m) => m.key !== key).map((m) => (m.key === mine.key ? { ...m, failed: message } : m)));
 
     setMsgs((all) => [...all, mine]);
     setText('');
-    setReply(null);
     setSending(true);
     const ac = new AbortController();
     abort.current = ac;
     try {
       await stream(
         `/chat/${id}/messages`,
-        { content, clientMessageId: crypto.randomUUID(), replyToPostId: replyTo?.id },
+        { content, clientMessageId: crypto.randomUUID() },
         ({ event, data }) => {
           if (event === 'typing') setTyping(true);
           if (event === 'token') {
@@ -144,31 +140,10 @@ function Conversation({ id }: { id: string }) {
     }
   }
 
-  async function view(media: ChatMediaView) {
-    setViewing({ media, url: null });
-    try {
-      const { url } = await call<{ url: string }>(`/chat/media/${media.id}/url`);
-      setViewing((v) => v && { media, url });
-    } catch (e) {
-      setViewing(null);
-      handleError(e);
-    }
-  }
-
-  async function unlock(media: ChatMediaView) {
-    if (!premium && freeLeft < 1) return openPremium(`See every photo and video ${c!.name} sends you.`);
-    setUnlocking(media.id);
-    try {
-      const r = await call<ChatMediaUnlockResult>(`/chat/media/${media.id}/unlock`, { method: 'POST' });
-      setMsgs((all) => all.map((m) => (m.media?.id === media.id ? { ...m, media: r.media } : m)));
-      setFreeLeft(r.freeMediaLeft);
-      setViewing({ media: r.media, url: r.url });
-    } catch (e) {
-      handleError(e);
-    } finally {
-      setUnlocking(null);
-    }
-  }
+  const { open, opening, viewer } = useOpenMedia(freeLeft, (media, left) => {
+    setFreeLeft(left);
+    setMsgs((all) => all.map((m) => (m.media?.id === media.id ? { ...m, media } : m)));
+  });
 
   if (error)
     return (
@@ -205,7 +180,12 @@ function Conversation({ id }: { id: string }) {
           <p>
             {c.age}, {c.city}
           </p>
-          <p className="mt-2 max-w-xs text-sm">{c.name} is an AI character, not a real person.</p>
+          {(c.story || c.situation) && <p className="mt-3 max-w-md leading-relaxed">{c.story || c.situation}</p>}
+          {c.story && c.situation && <p className="mt-2 max-w-md text-fg">{c.situation}</p>}
+          <p className="mt-3 max-w-xs text-sm">{c.name} is an AI character, not a real person.</p>
+          <ButtonLink href={`/c/${c.id}`} variant="plain" className="mt-4">
+            See profile and photos
+          </ButtonLink>
         </div>
         {hasMore && (
           <Button variant="plain" busy={loadingMore} onClick={() => void loadEarlier()} className="mx-auto mt-6">
@@ -223,22 +203,10 @@ function Conversation({ id }: { id: string }) {
               last={msgs[i + 1]?.mine !== m.mine}
               onRetry={() => {
                 setMsgs((all) => all.filter((x) => x.key !== m.key));
-                void send(m.text, m.replyTo ?? null);
+                void send(m.text);
               }}
               retryDisabled={sending}
-              media={
-                m.media && (
-                  <MediaMessage
-                    media={m.media}
-                    name={c.name}
-                    premium={premium}
-                    freeLeft={freeLeft}
-                    busy={unlocking === m.media.id}
-                    onUnlock={() => void unlock(m.media!)}
-                    onOpen={() => void view(m.media!)}
-                  />
-                )
-              }
+              media={m.media && <MediaMessage media={m.media} name={c.name} premium={premium} freeLeft={freeLeft} busy={opening === m.media.id} onOpen={() => void open(m.media!, c)} />}
             />
           ))}
           {typing && <Typing name={c.name} />}
@@ -246,21 +214,13 @@ function Conversation({ id }: { id: string }) {
       </div>
 
       <footer className="flex flex-col gap-3 px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1 sm:px-4">
-        {msgs.length === 0 && !quote && !out && (
+        {msgs.length === 0 && !out && (
           <div className="no-scrollbar -mx-2 flex gap-2 overflow-x-auto px-4 sm:-mx-4">
             {c.icebreakers.map((line) => (
               <button key={line} type="button" onClick={() => void send(line)} disabled={sending} className="btn shrink-0 border border-rule font-normal text-fg">
                 {line}
               </button>
             ))}
-          </div>
-        )}
-        {quote && !out && (
-          <div className="flex items-center justify-between gap-2 pl-2">
-            <QuotedPost quote={quote} name={c.name} />
-            <button type="button" onClick={() => setReply(null)} aria-label="Don’t reply to this post" className="icon-btn">
-              <X className="size-5" />
-            </button>
           </div>
         )}
         {out ? (
@@ -292,30 +252,12 @@ function Conversation({ id }: { id: string }) {
                 </button>
               </p>
             )}
-            <Composer value={text} onChange={setText} onSend={(t) => void send(t)} onAskPhoto={() => void send(ASK_PHOTO)} disabled={sending} name={c.name} focus={!!quote} />
+            <Composer value={text} onChange={setText} onSend={(t) => void send(t)} onAskPhoto={() => void send(ASK_PHOTO)} disabled={sending} name={c.name} />
           </>
         )}
       </footer>
 
-      {viewing && (
-        <Modal bare title={viewing.media.caption || `From ${c.name}`} onClose={() => setViewing(null)}>
-          <div className="flex h-full flex-col">
-            <button type="button" onClick={() => setViewing(null)} aria-label="Close" className="icon-btn m-3 self-end">
-              <X className="size-6" />
-            </button>
-            <div className="flex min-h-0 flex-1 items-center justify-center px-3">
-              {!viewing.url ? (
-                <Spinner className="size-8" />
-              ) : viewing.media.type === 'VIDEO' ? (
-                <video src={viewing.url} controls autoPlay playsInline className="max-h-full max-w-full rounded-3xl" />
-              ) : (
-                <img src={viewing.url} alt={viewing.media.caption} className="max-h-full max-w-full rounded-3xl object-contain" />
-              )}
-            </div>
-            <p className="px-6 py-5 text-center text-sm">Made with AI</p>
-          </div>
-        </Modal>
-      )}
+      {viewer}
     </div>
   );
 }

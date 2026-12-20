@@ -19,7 +19,10 @@ const SENT = { NEW: 0, FAMILIAR: 15, CLOSE: 80, ATTACHED: 300 } as const;
 
 const testChatSchema = z.object({
   content: z.string().trim().min(1).max(1_000),
-  history: z.array(z.object({ mine: z.boolean(), content: z.string().max(4_000), mediaId: z.string().uuid().nullish() })).max(TURNS).default([]),
+  history: z
+    .array(z.object({ mine: z.boolean(), content: z.string().max(4_000), mediaId: z.string().uuid().nullish() }))
+    .max(TURNS)
+    .default([]),
   closeness: z.enum(['NEW', 'FAMILIAR', 'CLOSE', 'ATTACHED']).default('NEW'),
   /** An edited personality that isn't saved yet. */
   persona: personaSchema.optional(),
@@ -73,7 +76,7 @@ export class TestChatController {
     const { text, media } = await read().finally(meter.save);
     return {
       reply: text,
-      media: media && { id: media.id, type: media.type, caption: media.caption, url: media.privatePath ? await this.storage.signedUrl(media.privatePath, 15 * 60) : null },
+      media: media && { id: media.id, type: media.type, caption: media.caption, url: media.privatePath ? await this.storage.signedUrl(media.privatePath, 15 * 60) : media.publicUrl },
       mood: prepared.mood,
       photo: prepared.media.photo === 'OFFERED' && media ? 'SENT' : prepared.media.photo,
       words: countWords(text),

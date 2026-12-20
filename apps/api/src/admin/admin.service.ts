@@ -10,15 +10,10 @@ import { toCategoryView } from '../content/dto.js';
 import { readPersona } from '../chat/persona.js';
 import { Prisma, type Companion } from '../generated/prisma/client.js';
 import type { Tx } from '../prisma/prisma.service.js';
-import type {
-  categoryCreateSchema,
-  categoryUpdateSchema,
-  companionCreateSchema,
-  companionUpdateSchema,
-} from './schemas.js';
+import type { categoryCreateSchema, categoryUpdateSchema, companionCreateSchema, companionUpdateSchema } from './schemas.js';
 
 const adminCompanionInclude = {
-  _count: { select: { posts: true, media: { where: { isLive: true } } } },
+  _count: { select: { media: { where: { isLive: true } } } },
   categories: { select: { categoryId: true } },
 } as const;
 

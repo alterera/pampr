@@ -35,26 +35,25 @@ export class UsersService {
     return this.prisma.user.update({ where: { id }, data });
   }
 
-  /** Who the user follows, and how many messages wait for them. */
-  async social(id: string) {
-    const [follows, unread] = await Promise.all([
-      this.prisma.follow.findMany({ where: { userId: id }, select: { companionId: true } }),
-      this.prisma.chatSession.aggregate({ where: { userId: id, companion: { isActive: true } }, _sum: { unread: true } }),
-    ]);
-    return { following: follows.map((f) => f.companionId), unread: unread._sum.unread ?? 0 };
+  /** How many messages wait for them. */
+  async unread(id: string) {
+    const { _sum } = await this.prisma.chatSession.aggregate({ where: { userId: id, companion: { isActive: true } }, _sum: { unread: true } });
+    return _sum.unread ?? 0;
   }
 
   async confirmAge(id: string): Promise<User> {
-    return this.prisma.user.update({
-      where: { id, ageConfirmedAt: null },
-      data: { ageConfirmedAt: new Date() },
-    }).catch(async (e: unknown) => {
-      // Already confirmed — idempotent.
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') {
-        return this.prisma.user.findUniqueOrThrow({ where: { id } });
-      }
-      throw e;
-    });
+    return this.prisma.user
+      .update({
+        where: { id, ageConfirmedAt: null },
+        data: { ageConfirmedAt: new Date() },
+      })
+      .catch(async (e: unknown) => {
+        // Already confirmed — idempotent.
+        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') {
+          return this.prisma.user.findUniqueOrThrow({ where: { id } });
+        }
+        throw e;
+      });
   }
 }
 

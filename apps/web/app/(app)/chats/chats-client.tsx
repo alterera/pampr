@@ -34,7 +34,7 @@ export function Chats() {
         </div>
       )}
       {items?.length === 0 && (
-        <Empty title="Nobody’s waiting yet" action={<ButtonLink href="/explore">Say hello to someone</ButtonLink>}>
+        <Empty title="Nobody’s waiting yet" action={<ButtonLink href="/">Say hello to someone</ButtonLink>}>
           Your conversations will be here, with the latest on top.
         </Empty>
       )}

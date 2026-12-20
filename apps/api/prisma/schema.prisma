@@ -12,16 +12,6 @@ enum Role {
   ADMIN
 }
 
-enum PostVisibility {
-  FREE
-  PREMIUM
-}
-
-enum PostKind {
-  POST
-  STORY // shows for 24 hours after publishAt
-}
-
 enum InterestedIn {
   WOMEN
   MEN
@@ -96,8 +86,6 @@ model User {
   aiCosts       AiCost[]
   redemptions   CouponRedemption[]
   mediaUnlocks  ChatMediaUnlock[]
-  follows       Follow[]
-  likes         PostLike[]
   reports       Report[]
   authSessions  AuthSession[]
   authAccounts  AuthAccount[]
@@ -168,6 +156,9 @@ model Companion {
   languages         String[]
   tags              String[]
   bio               String
+  situation         String   @default("") // one line: what is going on between them and the user right now
+  story             String   @default("") // how they met, written to the user
+  relationship      String   @default("") // who they are to the user
   persona           Json? // structured character (chat/persona.ts); null = use systemPrompt
   systemPrompt      String
   profilePhotoUrl   String
@@ -183,11 +174,9 @@ model Companion {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
-  posts        Post[]
   chatSessions ChatSession[]
   categories   CompanionCategory[]
   media        CompanionMedia[]
-  follows      Follow[]
   reports      Report[]
 
   @@map("companions")
@@ -221,65 +210,11 @@ model CompanionCategory {
   @@map("companion_categories")
 }
 
-model Post {
-  id               String         @id @default(uuid()) @db.Uuid
-  companionId      String         @db.Uuid
-  mediaType        MediaType
-  caption          String         @default("")
-  visibility       PostVisibility
-  privateMediaPath String? // original, private bucket (locked posts)
-  publicMediaUrl   String? // free media or blurred thumbnail
-  kind             PostKind       @default(POST)
-  description      String         @default("") // what it shows: alt text, and what the companion knows about it
-  posterUrl        String? // videos: blurred still, public
-  publishAt        DateTime       @default(now())
-  isApproved       Boolean        @default(true) // planned drafts wait for an admin
-  sourceMediaId    String?        @db.Uuid // library item it was posted from
-  createdAt        DateTime       @default(now())
-
-  companion   Companion       @relation(fields: [companionId], references: [id], onDelete: Cascade)
-  sourceMedia CompanionMedia? @relation(fields: [sourceMediaId], references: [id], onDelete: SetNull)
-  likes       PostLike[]
-  replies     Message[]
-  reports     Report[]
-
-  @@index([companionId, publishAt])
-  @@index([sourceMediaId])
-  @@map("posts")
-}
-
-model Follow {
-  userId      String   @db.Uuid
-  companionId String   @db.Uuid
-  createdAt   DateTime @default(now())
-
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  companion Companion @relation(fields: [companionId], references: [id], onDelete: Cascade)
-
-  @@id([userId, companionId])
-  @@index([companionId])
-  @@map("follows")
-}
-
-model PostLike {
-  userId    String   @db.Uuid
-  postId    String   @db.Uuid
-  createdAt DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
-
-  @@id([userId, postId])
-  @@index([postId])
-  @@map("post_likes")
-}
-
-// A user flagged a post, a message or a companion.
 model Report {
   id          String    @id @default(uuid()) @db.Uuid
   userId      String    @db.Uuid
   companionId String    @db.Uuid
-  postId      String?   @db.Uuid
+  mediaId     String?   @db.Uuid
   messageId   String?   @db.Uuid
   reason      String // UNDERAGE | ILLEGAL | REAL_PERSON | HARMFUL | OTHER
   details     String    @default("")
@@ -288,13 +223,13 @@ model Report {
 
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   companion Companion @relation(fields: [companionId], references: [id], onDelete: Cascade)
-  post      Post?     @relation(fields: [postId], references: [id], onDelete: SetNull)
+  media     CompanionMedia? @relation(fields: [mediaId], references: [id], onDelete: SetNull)
   message   Message?  @relation(fields: [messageId], references: [id], onDelete: SetNull)
 
   @@index([resolvedAt, createdAt])
   @@index([userId])
   @@index([companionId])
-  @@index([postId])
+  @@index([mediaId])
   @@index([messageId])
   @@map("reports")
 }
@@ -344,18 +279,15 @@ model Message {
   content         String
   mediaId         String?     @db.Uuid // photo/video the companion sent with this message
   clientMessageId String?     @db.Uuid // USER messages: a retry with the same id is refused
-  replyToPostId   String?     @db.Uuid // USER messages: the post or story being answered
   createdAt       DateTime    @default(now())
 
   session ChatSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   media   CompanionMedia? @relation(fields: [mediaId], references: [id], onDelete: SetNull)
-  replyTo Post?           @relation(fields: [replyToPostId], references: [id], onDelete: SetNull)
   reports Report[]
 
   @@unique([sessionId, clientMessageId])
   @@index([sessionId, createdAt])
   @@index([mediaId])
-  @@index([replyToPostId])
   @@map("messages")
 }
 
@@ -441,6 +373,7 @@ model CompanionMedia {
   tags          String[]
   privatePath   String? // original, private bucket
   previewUrl    String? // blurred preview / video poster, public bucket
+  publicUrl     String? // set = shown to everyone on the profile, and open in chat
   prompt        String?
   model         String?
   providerJobId String?
@@ -453,7 +386,7 @@ model CompanionMedia {
   companion Companion         @relation(fields: [companionId], references: [id], onDelete: Cascade)
   messages  Message[]
   unlocks   ChatMediaUnlock[]
-  posts     Post[]
+  reports   Report[]
 
   @@index([companionId, isLive, status])
   @@index([status])

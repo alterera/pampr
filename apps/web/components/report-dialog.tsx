@@ -8,9 +8,9 @@ import { Button, Notice } from './ui';
 
 export interface ReportTarget {
   companionId: string;
-  postId?: string;
+  mediaId?: string;
   messageId?: string;
-  /** What is being reported, e.g. "this post". */
+  /** What is being reported, e.g. "this photo". */
   what: string;
 }
 
@@ -34,9 +34,9 @@ export function ReportDialog({ target, onClose }: { target: ReportTarget; onClos
     if (!reason) return setError('Pick a reason first.');
     setBusy(true);
     setError(null);
-    const { companionId, postId, messageId } = target;
+    const { companionId, mediaId, messageId } = target;
     try {
-      await call('/reports', { body: { companionId, postId, messageId, reason, details } });
+      await call('/reports', { body: { companionId, mediaId, messageId, reason, details } });
       toast('Thank you. Our team will look at it.');
       onClose();
     } catch (err) {

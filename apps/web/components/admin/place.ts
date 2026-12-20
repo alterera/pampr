@@ -1,4 +1,4 @@
-export const SECTIONS = ['overview', 'companions', 'media', 'test', 'calendar', 'costs', 'plans', 'codes', 'members', 'reports', 'ai'] as const;
+export const SECTIONS = ['overview', 'companions', 'media', 'test', 'costs', 'plans', 'codes', 'members', 'reports', 'ai'] as const;
 export type Section = (typeof SECTIONS)[number];
 
 /** A spot in the admin panel: /admin?s=section&c=companion&v=view */

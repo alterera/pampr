@@ -91,10 +91,6 @@
 .dots i:nth-child(3) {
   animation-delay: 0.28s;
 }
-/* How long the current story has left. */
-.story-bar {
-  animation: story linear both;
-}
 .sheet-in {
   animation: sheet-in 0.45s var(--ease-cut) both;
 }
@@ -116,14 +112,10 @@
     }
   }
 }
-.heart-pop {
-  animation: pop 0.45s var(--ease-spring) both;
-}
 @media (prefers-reduced-motion: reduce) {
   .dots i,
   .sheet-in,
-  .page-in,
-  .heart-pop {
+  .page-in {
     animation: none;
   }
 }
@@ -142,10 +134,5 @@
   from {
     opacity: 0;
     translate: 0 0.5rem;
-  }
-}
-@keyframes story {
-  from {
-    transform: scaleX(0);
   }
 }

@@ -28,7 +28,13 @@ const uploadSchema = z.object({
   tags: z
     .string()
     .default('')
-    .transform((s) => s.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 12)),
+    .transform((s) =>
+      s
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .slice(0, 12),
+    ),
 });
 
 const generateImageSchema = z.object({
@@ -54,6 +60,8 @@ const patchSchema = z.object({
   caption: str(300).optional(),
   tags: tags.optional(),
   isLive: z.boolean().optional(),
+  /** Everyone sees it on the profile, and it is open in chat. */
+  onProfile: z.boolean().optional(),
 });
 
 /** Admin: companion photo/video libraries (upload, NanoGPT generation, review). */

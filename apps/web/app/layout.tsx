@@ -5,7 +5,7 @@ import './globals.css';
 
 const archivo = Archivo({ subsets: ['latin', 'latin-ext'], variable: '--font-archivo' });
 
-const description = 'Follow AI companions, see their posts and stories, and chat with them one-on-one. For adults, 18+.';
+const description = 'Chat one-on-one with AI companions who remember you. For adults, 18+.';
 
 export const metadata: Metadata = {
   title: { default: 'Pampr', template: '%s | Pampr' },

@@ -159,7 +159,7 @@ function LimitsCard() {
           </div>
           <div className="flex items-center justify-between gap-4">
             <p>
-              <span className="text-fg">Companions write first.</span> At most once a day, only to people who follow them.
+              <span className="text-fg">Companions write first.</span> At most once a day, only to people they’ve chatted with this week.
             </p>
             <Toggle checked={v.companionsWriteFirst} onChange={(companionsWriteFirst) => setV({ ...v, companionsWriteFirst })} label="Companions write first" />
           </div>

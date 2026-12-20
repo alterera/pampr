@@ -14,7 +14,6 @@ export function Overview({ data, companions, go }: { data: AdminOverview | null;
   const share = users.total ? Math.round((premium.payingUsers / users.total) * 1000) / 10 : 0;
   const tasks: { count: number; text: string; to: Place }[] = [
     { count: todo.reports, text: todo.reports === 1 ? 'report to look at' : 'reports to look at', to: { section: 'reports' } },
-    { count: todo.postsToApprove, text: todo.postsToApprove === 1 ? 'post waiting for approval' : 'posts waiting for approval', to: { section: 'calendar' } },
     { count: todo.mediaDrafts, text: todo.mediaDrafts === 1 ? 'photo or video still a draft' : 'photos and videos still drafts', to: { section: 'media' } },
   ];
   const open = tasks.filter((t) => t.count > 0);

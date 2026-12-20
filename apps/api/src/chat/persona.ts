@@ -30,12 +30,12 @@ export function readPersona(value: unknown): Persona | null {
   return r.success ? r.data : null;
 }
 
-export type Character = Pick<Companion, 'id' | 'name' | 'age' | 'gender' | 'city' | 'languages' | 'systemPrompt' | 'persona'>;
+export type Character = Pick<Companion, 'id' | 'name' | 'age' | 'gender' | 'city' | 'languages' | 'systemPrompt' | 'persona' | 'situation' | 'story' | 'relationship'>;
 
 /** Who the companion is, as the model reads it. The same text every time, so providers can cache it. */
 export function characterPrompt(c: Character): string {
   const p = readPersona(c.persona);
-  if (!p) return c.systemPrompt;
+  if (!p) return [c.systemPrompt, together(c)].filter(Boolean).join('\n\n');
   const facts: [string, string][] = [
     ['Who you are', p.core],
     ['What people only see later', p.hidden],
@@ -55,11 +55,22 @@ export function characterPrompt(c: Character): string {
       .filter(([, v]) => v)
       .map(([k, v]) => `${k}: ${v}`)
       .join('\n'),
+    together(c),
     `Language: answer in the language and script they write in. You speak ${c.languages.join(', ')}. In Hindi or Hinglish, call them "${p.address}"${verbs(c.gender)}.`,
     examples && `How you sound. Copy the voice and the length, never the exact lines:\n\n${examples}`,
   ]
     .filter(Boolean)
     .join('\n\n');
+}
+
+/** What people read on the profile before they write, so the companion knows it too. */
+function together(c: Character): string {
+  const lines = [
+    c.relationship && `Who you are to them: ${c.relationship}`,
+    c.story && `How you know each other: ${c.story}`,
+    c.situation && `Where things stand as you start talking: ${c.situation}`,
+  ].filter(Boolean);
+  return lines.length ? `You and them (written to them, so "you" in these lines is the person you are texting):\n${lines.join('\n')}` : '';
 }
 
 /** Hindi verbs carry the speaker's gender, and models drift to the masculine. */

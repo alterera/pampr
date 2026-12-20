@@ -7,7 +7,7 @@ import { AiService } from '../ai/ai.service.js';
 import { AppError, BusyError } from '../common/errors.js';
 import type { Env } from '../config/env.js';
 import { toCompanionProfile } from '../content/dto.js';
-import type { ChatSession, Companion, CompanionMedia, Message, Post } from '../generated/prisma/client.js';
+import type { ChatSession, Companion, CompanionMedia, Message } from '../generated/prisma/client.js';
 import type { toChatMediaView } from '../media/media.dto.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LockService } from '../redis/lock.service.js';
@@ -22,14 +22,9 @@ const HISTORY_PAGE = 50;
 /** One message in flight per user; generous so a slow model never loses the lock mid-stream. */
 const LOCK_TTL_MS = 120_000;
 
-/** The post a message answers. The preview is public: the photo itself, or its blurred version. */
-function toReplyView(p: Post) {
-  return { id: p.id, kind: p.kind, caption: p.caption, previewUrl: p.posterUrl ?? p.publicMediaUrl };
-}
-
-export function toMessageView(m: Message & { replyTo?: Post | null }, media: ReturnType<typeof toChatMediaView> | null = null) {
+export function toMessageView(m: Message, media: ReturnType<typeof toChatMediaView> | null = null) {
   // SYSTEM rows are never sent to users (getChat filters them out).
-  return { id: m.id, role: m.role as 'USER' | 'COMPANION', content: m.content, createdAt: m.createdAt, media, replyTo: m.replyTo ? toReplyView(m.replyTo) : null };
+  return { id: m.id, role: m.role as 'USER' | 'COMPANION', content: m.content, createdAt: m.createdAt, media };
 }
 
 @Injectable()
@@ -53,7 +48,10 @@ export class ChatService {
   async inbox(userId: string) {
     const sessions = await this.prisma.chatSession.findMany({
       where: { userId, companion: { isActive: true }, messages: { some: {} } },
-      include: { companion: { select: { id: true, name: true, profilePhotoUrl: true } }, messages: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, include: { media: { select: { type: true } } } } },
+      include: {
+        companion: { select: { id: true, name: true, profilePhotoUrl: true } },
+        messages: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, include: { media: { select: { type: true } } } },
+      },
     });
     return sessions
       .map((s) => {
@@ -99,7 +97,7 @@ export class ChatService {
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: HISTORY_PAGE + 1,
-      include: { media: true, replyTo: true },
+      include: { media: true },
     });
     const hasMore = rows.length > HISTORY_PAGE;
     const shown = rows.slice(0, HISTORY_PAGE).reverse();
@@ -136,17 +134,12 @@ export class ChatService {
       const premium = await this.subs.isPremium(userId);
       await this.entitlements.assertCanSend(userId, premium);
 
-      const replyTo = input.replyToPostId
-        ? await this.prisma.post.findFirst({ where: { id: input.replyToPostId, companionId, isApproved: true, publishAt: { lte: new Date() } } })
-        : null;
-      if (input.replyToPostId && !replyTo) throw new NotFoundException({ code: 'NOT_FOUND', message: 'That post is gone.' });
-
       const session = await this.prisma.chatSession.upsert({
         where: { userId_companionId: { userId, companionId } },
         create: { userId, companionId },
         update: {},
       });
-      const prepared = await this.replies.prepare(await this.context(companion, session, input.content, premium, replyTo));
+      const prepared = await this.replies.prepare(await this.context(companion, session, input.content, premium));
 
       // ---- From here on we are streaming: errors become SSE events. ----
       const abort = new AbortController();
@@ -196,7 +189,7 @@ export class ChatService {
 
       try {
         const msg = await this.prisma.$transaction(async (tx) => {
-          await tx.message.create({ data: { sessionId: session.id, role: 'USER', content: input.content, clientMessageId, replyToPostId: replyTo?.id, createdAt: receivedAt } });
+          await tx.message.create({ data: { sessionId: session.id, role: 'USER', content: input.content, clientMessageId, createdAt: receivedAt } });
           await tx.chatSession.update({ where: { id: session.id }, data: { unread: 0 } });
           await tx.user.updateMany({ where: { id: userId, pingAnswered: false }, data: { pingAnswered: true } });
           return tx.message.create({ data: { sessionId: session.id, role: 'COMPANION', content: text, mediaId: media?.id ?? null, createdAt: new Date() } });
@@ -221,7 +214,7 @@ export class ChatService {
   }
 
   /** Everything the reply depends on: recent messages, memory, and what was sent before. */
-  private async context(companion: Companion, session: ChatSession, content: string, premium: boolean, replyTo: Post | null): Promise<ReplyInput> {
+  private async context(companion: Companion, session: ChatSession, content: string, premium: boolean): Promise<ReplyInput> {
     const sessionId = session.id;
     const take = premium ? PREMIUM_CONTEXT : FREE_CONTEXT;
     // With a summary in the prompt, only what came after it is read word for word.
@@ -231,7 +224,7 @@ export class ChatService {
         where: { sessionId, role: { in: ['USER', 'COMPANION'] }, ...(since ? { createdAt: { gt: since } } : {}) },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take,
-        include: { media: { select: { type: true, caption: true } }, replyTo: true },
+        include: { media: { select: { type: true, caption: true } } },
       }),
       this.prisma.message.findMany({ where: { sessionId, mediaId: { not: null } }, select: { mediaId: true, createdAt: true }, orderBy: { createdAt: 'desc' } }),
       this.prisma.message.count({ where: { sessionId, role: 'USER' } }),
@@ -241,13 +234,12 @@ export class ChatService {
     return {
       companion,
       content,
-      history: recent.reverse().map((m) => ({ mine: m.role === 'USER', content: m.content, media: m.media, replyTo: m.replyTo })),
+      history: recent.reverse().map((m) => ({ mine: m.role === 'USER', content: m.content, media: m.media })),
       fromStart: !since && recent.length < take,
       memory: memoryFor(session, premium),
       messagesSent,
       sentMediaIds: sent.map((m) => m.mediaId!),
       repliesSinceMedia,
-      replyTo,
     };
   }
 

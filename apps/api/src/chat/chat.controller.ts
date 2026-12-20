@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
+import { z } from 'zod';
 import { CurrentUser, RequireAgeConfirmed, type AuthUser } from '../auth/decorators.js';
 import { SkipEnvelope } from '../common/response.js';
 import { parseInput } from '../common/validation.js';
@@ -28,6 +29,13 @@ export class ChatController {
   @Get('media/:mediaId/url')
   mediaUrl(@Param('mediaId', uuid) mediaId: string, @CurrentUser() user: AuthUser) {
     return this.media.url(user.id, mediaId);
+  }
+
+  /** Every photo and video companions have sent this user, newest first. */
+  @RequireAgeConfirmed()
+  @Get('photos')
+  photos(@CurrentUser() user: AuthUser, @Query('before') before?: string) {
+    return this.media.mine(user.id, before ? parseInput(z.string().uuid(), before) : undefined);
   }
 
   /** All chats, latest first, with unread counts. */

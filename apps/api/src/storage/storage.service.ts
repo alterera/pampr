@@ -7,7 +7,7 @@ import type { Env } from '../config/env.js';
 /**
  * Cloudflare R2 (S3 API), two buckets:
  *  - public:  free media, blurred previews, profile/cover photos (permanent URLs under R2_PUBLIC_URL)
- *  - private: original media of locked posts — only reachable through short-lived signed URLs.
+ *  - private: originals of chat photos and videos, only reachable through short-lived signed URLs.
  *             Never turn on public access for it in the Cloudflare dashboard.
  */
 @Injectable()
@@ -40,9 +40,7 @@ export class StorageService implements OnModuleInit {
   /** Only reports a bad key or missing bucket in the logs; the rest of the API still works without storage. */
   async onModuleInit() {
     for (const Bucket of [this.publicBucket, this.privateBucket]) {
-      await this.client
-        .send(new ListObjectsV2Command({ Bucket, MaxKeys: 1 }))
-        .catch((e: unknown) => this.logger.error(`R2 bucket "${Bucket}" is not reachable: ${String(e)}`));
+      await this.client.send(new ListObjectsV2Command({ Bucket, MaxKeys: 1 })).catch((e: unknown) => this.logger.error(`R2 bucket "${Bucket}" is not reachable: ${String(e)}`));
     }
   }
 
@@ -66,10 +64,9 @@ export class StorageService implements OnModuleInit {
     return new Map(await Promise.all(paths.map(async (p) => [p, await this.signedUrl(p, ttl)] as const)));
   }
 
-  /** Reads a stored file back, e.g. to post something from the private library. */
+  /** Reads a stored file back, e.g. to put a chat photo on a profile. */
   async read(from: { privatePath: string } | { publicUrl: string }): Promise<{ buffer: Buffer; contentType: string }> {
-    const [Bucket, Key] =
-      'privatePath' in from ? [this.privateBucket, from.privatePath] : [this.publicBucket, decodeURIComponent(from.publicUrl.slice(this.publicUrl.length + 1))];
+    const [Bucket, Key] = 'privatePath' in from ? [this.privateBucket, from.privatePath] : [this.publicBucket, decodeURIComponent(from.publicUrl.slice(this.publicUrl.length + 1))];
     const res = await this.client.send(new GetObjectCommand({ Bucket, Key }));
     return { buffer: Buffer.from(await res.Body!.transformToByteArray()), contentType: res.ContentType ?? 'application/octet-stream' };
   }
@@ -77,9 +74,7 @@ export class StorageService implements OnModuleInit {
   /** Removes objects; publicUrls are converted back to bucket paths. Best-effort. */
   async remove(opts: { privatePaths?: string[]; publicUrls?: string[] }) {
     const priv = (opts.privatePaths ?? []).filter(Boolean).map((Key) => ({ Bucket: this.privateBucket, Key }));
-    const pub = (opts.publicUrls ?? [])
-      .filter((u) => u?.startsWith(`${this.publicUrl}/`))
-      .map((u) => ({ Bucket: this.publicBucket, Key: decodeURIComponent(u.slice(this.publicUrl.length + 1)) }));
+    const pub = (opts.publicUrls ?? []).filter((u) => u?.startsWith(`${this.publicUrl}/`)).map((u) => ({ Bucket: this.publicBucket, Key: decodeURIComponent(u.slice(this.publicUrl.length + 1)) }));
     await Promise.all([...priv, ...pub].map((o) => this.client.send(new DeleteObjectCommand(o))));
   }
 

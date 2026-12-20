@@ -1,4 +1,4 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   experimental: {
@@ -8,15 +8,15 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   turbopack: {
     rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
+      '*.css': {
+        loaders: ['@tailwindcss/turbopack'],
+        as: '*.css',
       },
     },
   },
-  // Old links: Discover is now the home page.
+  // Old links: Discover and Explore are now the home page.
   async redirects() {
-    return [{ source: '/discover', destination: '/', permanent: true }];
+    return ['/discover', '/explore'].map((source) => ({ source, destination: '/', permanent: true }));
   },
   allowedDevOrigins: ['192.168.0.100'],
 };

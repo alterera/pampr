@@ -13,6 +13,9 @@ const companionFields = z.object({
   languages: strList(8).min(1),
   tags: strList(12).default([]),
   bio: str(500),
+  situation: z.string().trim().max(120).default(''),
+  story: z.string().trim().max(600).default(''),
+  relationship: z.string().trim().max(80).default(''),
   /** The structured character. null = use systemPrompt. */
   persona: personaSchema.nullable().optional(),
   systemPrompt: z.string().trim().max(20_000).default(''),
@@ -45,29 +48,6 @@ export const categoryCreateSchema = z.object({
 });
 
 export const categoryUpdateSchema = patchOf(categoryCreateSchema);
-
-export const postVisibility = z.enum(['FREE', 'PREMIUM']);
-
-const postFields = {
-  kind: z.enum(['POST', 'STORY']).default('POST'),
-  visibility: postVisibility,
-  caption: z.string().trim().max(2_200).default(''),
-  publishAt: z.coerce.date().optional(),
-};
-
-/** Multipart text fields arrive as strings. `description` says what the photo shows (alt text, and what she knows about it). */
-export const postCreateSchema = z.object({ ...postFields, description: z.string().trim().max(300).default('') });
-
-export const postFromMediaSchema = z.object({ ...postFields, isApproved: z.boolean().optional() });
-
-export const postUpdateSchema = z.object({
-  caption: z.string().trim().max(2_200).optional(),
-  visibility: postVisibility.optional(),
-  publishAt: z.coerce.date().optional(),
-  isApproved: z.boolean().optional(),
-});
-
-export const postListSchema = z.object({ from: z.coerce.date().optional(), to: z.coerce.date().optional() });
 
 /** reference = character sheet NanoGPT uses to keep generated media on-model (not cropped). */
 export const photoKindSchema = z.enum(['profile', 'cover', 'reference']);

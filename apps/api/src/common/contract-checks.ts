@@ -7,7 +7,6 @@ import type {
   AdminCosts,
   AdminCoupon,
   AdminMedia,
-  AdminPost,
   AdminReport,
   AdminSubscription,
   CatalogModel,
@@ -20,25 +19,23 @@ import type {
   CompanionCard,
   CompanionProfile,
   CouponRedemption,
-  FeedPage,
   InboxItem,
   Me,
   LimitSettings,
   MessageAllowance,
+  MyPhotos,
   MySubscription,
-  PostView,
+  ProfilePhotos,
   Quote,
-  StoryGroup,
   SubscriptionPlan,
 } from '@pampr/contracts';
 import type { CostsService } from '../admin/costs.service.js';
 import type { AdminService } from '../admin/admin.service.js';
-import type { toAdminPostView } from '../admin/posts.service.js';
 import type { CatalogModel as ApiCatalogModel } from '../ai/nanogpt-catalog.service.js';
 import type { ChatMediaService } from '../chat/chat-media.service.js';
 import type { ChatService, toMessageView } from '../chat/chat.service.js';
-import type { toCategoryView, toCompanionCard, toCompanionProfile, toPostView } from '../content/dto.js';
-import type { FeedService } from '../content/feed.service.js';
+import type { toCategoryView, toCompanionCard, toCompanionProfile } from '../content/dto.js';
+import type { ContentService } from '../content/content.service.js';
 import type { toAdminMediaView, toChatMediaView } from '../media/media.dto.js';
 import type { ReportsController } from '../reports/reports.module.js';
 import type { CouponsService } from '../subscriptions/coupons.service.js';
@@ -71,6 +68,7 @@ export type ContractChecks = [
   Sends<ChatMessageView, Out<typeof toMessageView>>,
   Sends<ChatMediaView, Out<typeof toChatMediaView>>,
   Sends<ChatMediaUnlockResult, Out<ChatMediaService['unlock']>>,
+  Sends<MyPhotos, Out<ChatMediaService['mine']>>,
   Sends<AdminMedia, Out<typeof toAdminMediaView>>,
   Sends<CatalogModel, Json<ApiCatalogModel>>,
   // Content + account
@@ -78,10 +76,7 @@ export type ContractChecks = [
   Sends<Category, Out<typeof toCategoryView>>,
   Sends<CompanionCard, Out<typeof toCompanionCard>>,
   Sends<CompanionProfile, Out<typeof toCompanionProfile>>,
-  Sends<PostView, Out<typeof toPostView>>,
-  Sends<FeedPage, Out<FeedService['feed']>>,
-  Sends<StoryGroup[], Out<FeedService['stories']>>,
-  Sends<AdminPost, Out<typeof toAdminPostView>>,
+  Sends<ProfilePhotos, Out<ContentService['photos']>>,
   Sends<AdminReport[], Out<ReportsController['list']>>,
   Sends<InboxItem[], Out<ChatService['inbox']>>,
   Sends<Me, Out<MeController['me']>>,

@@ -1,17 +1,4 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpStatus,
-  Param,
-  ParseUUIDPipe,
-  Patch,
-  Post,
-  Query,
-  UploadedFile,
-  UseInterceptors,
-} from '@nestjs/common';
+import { Body, Controller, Get, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Roles } from '../auth/decorators.js';
 import { AppError } from '../common/errors.js';
@@ -19,18 +6,7 @@ import { parseInput } from '../common/validation.js';
 import { MAX_UPLOAD_BYTES } from '../media/image-processor.js';
 import { AdminService, type UploadedImage } from './admin.service.js';
 import { OverviewService } from './overview.service.js';
-import { PostsService } from './posts.service.js';
-import {
-  categoryCreateSchema,
-  categoryUpdateSchema,
-  companionCreateSchema,
-  companionUpdateSchema,
-  photoKindSchema,
-  postCreateSchema,
-  postFromMediaSchema,
-  postListSchema,
-  postUpdateSchema,
-} from './schemas.js';
+import { categoryCreateSchema, categoryUpdateSchema, companionCreateSchema, companionUpdateSchema, photoKindSchema } from './schemas.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
 const upload = FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } });
@@ -45,7 +21,6 @@ function requireFile(file: UploadedImage | undefined): UploadedImage {
 export class AdminController {
   constructor(
     private readonly admin: AdminService,
-    private readonly posts: PostsService,
     private readonly overview: OverviewService,
   ) {}
 
@@ -94,45 +69,5 @@ export class AdminController {
   @UseInterceptors(upload)
   setPhoto(@Param('id', uuid) id: string, @Query('kind') kind: unknown, @UploadedFile() file?: UploadedImage) {
     return this.admin.setCompanionPhoto(id, parseInput(photoKindSchema, kind), requireFile(file));
-  }
-
-  @Get('companions/:id/posts')
-  listPosts(@Param('id', uuid) id: string) {
-    return this.posts.list({ companionId: id });
-  }
-
-  /** multipart/form-data: file=<image>, kind, caption, description, visibility, publishAt */
-  @Post('companions/:id/posts')
-  @UseInterceptors(upload)
-  createPost(@Param('id', uuid) id: string, @Body() body: unknown, @UploadedFile() file?: UploadedImage) {
-    return this.posts.create(id, parseInput(postCreateSchema, body), requireFile(file));
-  }
-
-  /** Every companion's posts in a time range: the calendar. */
-  @Get('posts')
-  calendar(@Query() query: unknown) {
-    return this.posts.list(parseInput(postListSchema, query));
-  }
-
-  /** Post a photo or video from the library. */
-  @Post('media/:id/post')
-  postFromMedia(@Param('id', uuid) id: string, @Body() body: unknown) {
-    return this.posts.createFromMedia(id, parseInput(postFromMediaSchema, body));
-  }
-
-  /** Draft the next 7 days from unused library items, for approval. */
-  @Post('companions/:id/plan-week')
-  planWeek(@Param('id', uuid) id: string) {
-    return this.posts.planWeek(id);
-  }
-
-  @Patch('posts/:id')
-  updatePost(@Param('id', uuid) id: string, @Body() body: unknown) {
-    return this.posts.update(id, parseInput(postUpdateSchema, body));
-  }
-
-  @Delete('posts/:id')
-  deletePost(@Param('id', uuid) id: string) {
-    return this.posts.remove(id);
   }
 }

@@ -1,13 +1,14 @@
 import type { CompanionMedia } from '../generated/prisma/client.js';
 
-/** What a chat user sees for a photo/video a companion sent. Never contains a private URL. */
-export function toChatMediaView(m: CompanionMedia, unlocked: boolean) {
+/** What a chat user sees for a photo/video a companion sent. `url` is set only when it is open for them. */
+export function toChatMediaView(m: CompanionMedia, url: string | null) {
   return {
     id: m.id,
     type: m.type,
     caption: m.caption,
     previewUrl: m.previewUrl,
-    unlocked,
+    unlocked: url !== null,
+    url,
   };
 }
 
@@ -22,7 +23,8 @@ export function toAdminMediaView(m: CompanionMedia & { _count?: { unlocks: numbe
     caption: m.caption,
     tags: m.tags,
     previewUrl: m.previewUrl,
-    mediaUrl,
+    mediaUrl: mediaUrl ?? m.publicUrl,
+    onProfile: m.publicUrl !== null,
     prompt: m.prompt,
     model: m.model,
     sourceMediaId: m.sourceMediaId,

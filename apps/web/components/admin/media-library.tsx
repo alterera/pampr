@@ -1,21 +1,21 @@
 'use client';
 
-import { Clapperboard, Eye, EyeOff, Save, Send, Trash2, Upload, Wand2 } from 'lucide-react';
+import { Clapperboard, Eye, EyeOff, Save, Trash2, Upload, Wand2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useApp } from '@/components/providers';
-import { Button, Empty, Notice, Segmented, Spinner } from '@/components/ui';
+import { Button, Empty, Notice, Segmented, Spinner, Toggle } from '@/components/ui';
 import type { AdminCompanion, AdminMedia, AiSettings } from '@pampr/contracts';
 import { ModelPicker, useCatalog } from './model-picker';
-import { emptyDraft, PostFields, type PostDraft } from './posts';
-import { Card, ChipInput, ConfirmButton, errMsg, Field, fromLocalInput, ghost, input, primary } from './ui';
+import { Card, ChipInput, ConfirmButton, errMsg, Field, ghost, input, primary } from './ui';
 
-/** Admin → Chat media: a companion's photo/video library. Generate or upload → review → go live. */
-type Filter = 'all' | 'caption' | 'draft' | 'live' | 'video';
+/** Admin → Photos and videos: a companion's photo/video library. Generate or upload → review → go live. */
+type Filter = 'all' | 'caption' | 'draft' | 'live' | 'profile' | 'video';
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'caption', label: 'No caption' },
   { value: 'draft', label: 'Drafts' },
   { value: 'live', label: 'Live' },
+  { value: 'profile', label: 'On profile' },
   { value: 'video', label: 'Videos' },
 ];
 /** The tags that decide when a photo fits. "explicit" ones wait for a request or an intimate moment. */
@@ -72,6 +72,7 @@ export function MediaLibrary({ companion, onChanged }: { companion: AdminCompani
     caption: (m) => m.status === 'READY' && !m.caption.trim(),
     draft: (m) => !m.isLive,
     live: (m) => m.isLive,
+    profile: (m) => m.onProfile,
     video: (m) => m.type === 'VIDEO',
   };
   const shown = all.filter(is[filter]);
@@ -103,9 +104,7 @@ export function MediaLibrary({ companion, onChanged }: { companion: AdminCompani
   return (
     <div className="flex flex-col gap-6">
       {items && !all.some((m) => m.isLive) && (
-        <Notice tone="warn">
-          {companion.name} has nothing to send yet, so asking for a photo gets a playful excuse. Add some, say what each one shows, then make them live.
-        </Notice>
+        <Notice tone="warn">{companion.name} has nothing to send yet, so asking for a photo gets a playful excuse. Add some, say what each one shows, then make them live.</Notice>
       )}
       <UploadArea companionId={companion.id} onCreated={add} onGenerate={() => (maker ? setMaker(null) : openMaker(null))} generating={!!maker} />
       {maker && (
@@ -177,7 +176,9 @@ function Generator({
   const [msg, setMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    call<AiSettings>('/admin/ai/settings').then(setDefaults).catch(() => undefined);
+    call<AiSettings>('/admin/ai/settings')
+      .then(setDefaults)
+      .catch(() => undefined);
   }, [call]);
 
   const effectiveModel = model || (mode === 'image' ? defaults?.imageModel : defaults?.videoModel) || '';
@@ -231,7 +232,10 @@ function Generator({
   const source = readyImages.find((m) => m.id === sourceId);
 
   return (
-    <Card title="Generate with AI" hint={companion.referenceSheetUrl ? undefined : `Upload a reference sheet for ${companion.name} (Companions, Photos) so the face stays the same. Until then the profile photo is used.`}>
+    <Card
+      title="Generate with AI"
+      hint={companion.referenceSheetUrl ? undefined : `Upload a reference sheet for ${companion.name} (Companions, Photos) so the face stays the same. Until then the profile photo is used.`}
+    >
       <form onSubmit={submit} className="flex flex-col gap-4">
         <Segmented
           label="What to make"
@@ -270,7 +274,11 @@ function Generator({
 
         <Field
           label="Prompt"
-          hint={mode === 'image' ? `Describe the scene. ${companion.name}'s reference image is attached automatically. Every person must be an adult.` : 'Describe the motion, e.g. “she smiles and waves at the camera, hair moving in the breeze”.'}
+          hint={
+            mode === 'image'
+              ? `Describe the scene. ${companion.name}'s reference image is attached automatically. Every person must be an adult.`
+              : 'Describe the motion, e.g. “she smiles and waves at the camera, hair moving in the breeze”.'
+          }
         >
           <textarea className={input} rows={3} required minLength={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
         </Field>
@@ -425,7 +433,6 @@ function MediaCard({ item, onChange, onRemoved, onMakeVideo }: { item: AdminMedi
   const { call } = useApp();
   const [caption, setCaption] = useState(item.caption);
   const [tags, setTags] = useState(item.tags);
-  const [draft, setDraft] = useState<PostDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const dirty = caption !== item.caption || tags.join() !== item.tags.join();
@@ -455,25 +462,9 @@ function MediaCard({ item, onChange, onRemoved, onMakeVideo }: { item: AdminMedi
     }
   }
 
-  async function post(e: FormEvent) {
-    e.preventDefault();
-    if (!draft) return;
-    setBusy(true);
-    setMsg(null);
-    try {
-      const { publishAt, ...rest } = draft;
-      await call(`/admin/media/${item.id}/post`, { body: { ...rest, ...(publishAt ? { publishAt: fromLocalInput(publishAt) } : {}) } });
-      setDraft(null);
-      setMsg(publishAt ? 'Scheduled. It’s in the calendar.' : 'Posted.');
-    } catch (err) {
-      setMsg(errMsg(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const state = item.status === 'GENERATING' ? 'Making it…' : item.status === 'FAILED' ? 'Failed' : item.isLive ? 'Live' : 'Draft';
   const ready = item.status === 'READY';
+  const explicit = tags.includes('explicit');
   const extra = tags.filter((t) => !LEVELS.includes(t));
 
   return (
@@ -491,17 +482,35 @@ function MediaCard({ item, onChange, onRemoved, onMakeVideo }: { item: AdminMedi
           item.previewUrl && <img src={item.previewUrl} alt="" className="size-full object-cover opacity-60" />
         )}
         {item.status === 'GENERATING' && <Spinner className="absolute inset-0 m-auto size-8" />}
-        <span className={`absolute left-3 top-3 rounded-full px-3 py-1 text-[0.8125rem] font-medium ${item.isLive ? 'bg-ok text-ink' : item.status === 'FAILED' ? 'bg-bad text-ink' : 'bg-ink/80 text-fg'}`}>{state}</span>
+        <span
+          className={`absolute left-3 top-3 rounded-full px-3 py-1 text-[0.8125rem] font-medium ${item.isLive ? 'bg-ok text-ink' : item.status === 'FAILED' ? 'bg-bad text-ink' : 'bg-ink/80 text-fg'}`}
+        >
+          {state}
+        </span>
       </div>
 
       <div className="flex flex-1 flex-col gap-3 p-4">
         {item.status === 'FAILED' && <p className="text-sm text-bad">{item.error}</p>}
-        <textarea className={input} rows={2} maxLength={300} value={caption} onChange={(e) => setCaption(e.target.value)} aria-label="What it shows" placeholder="What it shows, e.g. mirror selfie in a red saree" />
+        <textarea
+          className={input}
+          rows={2}
+          maxLength={300}
+          value={caption}
+          onChange={(e) => setCaption(e.target.value)}
+          aria-label="What it shows"
+          placeholder="What it shows, e.g. mirror selfie in a red saree"
+        />
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="When it fits">
           {LEVELS.map((t) => {
             const on = tags.includes(t);
             return (
-              <button key={t} type="button" aria-pressed={on} onClick={() => setTags(on ? tags.filter((x) => x !== t) : [...tags, t])} className={`min-h-9 cursor-pointer rounded-full px-3 text-sm transition-colors ${on ? 'bg-white text-ink' : 'border border-rule text-fg hover:bg-card'}`}>
+              <button
+                key={t}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setTags(on ? tags.filter((x) => x !== t) : [...tags, t])}
+                className={`min-h-9 cursor-pointer rounded-full px-3 text-sm transition-colors ${on ? 'bg-white text-ink' : 'border border-rule text-fg hover:bg-card'}`}
+              >
                 {t}
               </button>
             );
@@ -518,11 +527,33 @@ function MediaCard({ item, onChange, onRemoved, onMakeVideo }: { item: AdminMedi
             Sent {item.sentCount} times, opened by {item.unlockCount}
           </p>
         )}
-        {msg && <p role="status" className="text-sm text-fg">{msg}</p>}
+        {ready && (
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm">
+              <span className="font-medium text-fg">Show on profile.</span> {explicit ? 'Not for explicit ones: they stay in chat.' : 'Everyone sees it there, Premium or not.'}
+            </p>
+            <Toggle
+              checked={item.onProfile}
+              disabled={busy || (explicit && !item.onProfile)}
+              onChange={(v) => void patch({ onProfile: v, ...(dirty ? { caption, tags } : {}) })}
+              label="Show on profile"
+            />
+          </div>
+        )}
+        {msg && (
+          <p role="status" className="text-sm text-fg">
+            {msg}
+          </p>
+        )}
 
         <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
           {ready && (
-            <button type="button" className={item.isLive ? ghost : primary} disabled={busy || (!item.isLive && !caption.trim())} onClick={() => void patch({ isLive: !item.isLive, ...(dirty ? { caption, tags } : {}) })}>
+            <button
+              type="button"
+              className={item.isLive ? ghost : primary}
+              disabled={busy || (!item.isLive && !caption.trim())}
+              onClick={() => void patch({ isLive: !item.isLive, ...(dirty ? { caption, tags } : {}) })}
+            >
               {item.isLive ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />} {item.isLive ? 'Take offline' : 'Make live'}
             </button>
           )}
@@ -537,24 +568,11 @@ function MediaCard({ item, onChange, onRemoved, onMakeVideo }: { item: AdminMedi
                 <Clapperboard className="size-5" />
               </button>
             )}
-            {ready && (
-              <button type="button" className="icon-btn" aria-expanded={!!draft} onClick={() => setDraft((d) => (d ? null : emptyDraft))} aria-label="Post it to the feed" title="Post it to the feed">
-                <Send className="size-5" />
-              </button>
-            )}
             <ConfirmButton label="Delete" disabled={busy} ask={item.unlockCount ? 'People who opened it keep it.' : undefined} confirm="Delete" onConfirm={() => void remove()}>
               <Trash2 className="size-5" />
             </ConfirmButton>
           </span>
         </div>
-        {draft && (
-          <form onSubmit={post} className="flex flex-col gap-3 border-t border-rule pt-4">
-            <PostFields draft={draft} onChange={setDraft} />
-            <button className={primary} disabled={busy}>
-              {draft.publishAt ? 'Schedule' : 'Post now'}
-            </button>
-          </form>
-        )}
       </div>
     </article>
   );

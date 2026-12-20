@@ -148,10 +148,10 @@ export class MediaGenerationService implements OnModuleInit, OnModuleDestroy {
     const source = await this.prisma.companionMedia.findFirst({
       where: { id: input.sourceMediaId, companionId: companion.id, type: 'IMAGE', status: 'READY' },
     });
-    if (!source?.privatePath) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Pick a ready photo from this companion’s library as the video’s first frame.' });
+    if (!source?.privatePath && !source?.publicUrl) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Pick a ready photo from this companion’s library as the video’s first frame.' });
     const model = input.model || (await this.aiSettings.get()).videoModel;
 
-    const sourceUrl = await this.storage.signedUrl(source.privatePath, SOURCE_URL_TTL);
+    const sourceUrl = source.privatePath ? await this.storage.signedUrl(source.privatePath, SOURCE_URL_TTL) : source.publicUrl!;
     const job = await this.call<{ runId?: string; id?: string }>(
       `${this.ai.providerOrigin}/api/generate-video`,
       {

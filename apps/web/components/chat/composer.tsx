@@ -12,17 +12,11 @@ interface Props {
   onAskPhoto: () => void;
   disabled: boolean;
   name: string;
-  /** Start typing right away (after tapping Reply on a post). */
-  focus: boolean;
 }
 
 /** Grows with the text. Enter sends and Shift+Enter starts a new line; on phones Enter is always a new line. */
-export function Composer({ value, onChange, onSend, onAskPhoto, disabled, name, focus }: Props) {
+export function Composer({ value, onChange, onSend, onAskPhoto, disabled, name }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    if (focus) ref.current?.focus();
-  }, [focus]);
 
   useEffect(() => {
     const el = ref.current!;

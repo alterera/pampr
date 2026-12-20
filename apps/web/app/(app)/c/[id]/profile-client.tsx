@@ -1,58 +1,36 @@
 'use client';
 
-import type { CompanionProfile, FeedPage, FeedPost } from '@pampr/contracts';
+import type { CompanionProfile, ProfilePhotos } from '@pampr/contracts';
 import { ArrowLeft, Flag, Lock, MessageCircle, Play } from 'lucide-react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
-import { FollowButton } from '@/components/follow-button';
-import { Modal } from '@/components/modal';
-import { PostCard } from '@/components/post/post-card';
-import { useFreshUrl } from '@/components/post/post-media';
+import { useEffect, useState, type ReactNode } from 'react';
+import { MediaViewer } from '@/components/media';
 import { errorText, useApp } from '@/components/providers';
-import { AiTag, Button, ButtonLink, Empty } from '@/components/ui';
+import { AiTag, ButtonLink, Empty } from '@/components/ui';
+
+type Photo = ProfilePhotos['photos'][number];
+const WHO_IS: Record<string, string> = { female: 'Who she is to you', male: 'Who he is to you' };
 
 export function Profile() {
   const { id } = useParams<{ id: string }>();
   const { call, handleError, report } = useApp();
   const router = useRouter();
   const [c, setC] = useState<CompanionProfile | null>(null);
-  const [posts, setPosts] = useState<FeedPost[] | null>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [gallery, setGallery] = useState<ProfilePhotos | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [viewing, setViewing] = useState<Photo | null>(null);
 
   useEffect(() => {
     call<CompanionProfile>(`/companions/${id}`)
       .then(setC)
       .catch((e: unknown) => setError(errorText(e)));
-    call<FeedPage>(`/companions/${id}/posts`)
-      .then((p) => {
-        setPosts(p.items);
-        setCursor(p.nextCursor);
-      })
-      .catch(handleError);
+    call<ProfilePhotos>(`/companions/${id}/photos`).then(setGallery).catch(handleError);
   }, [call, id, handleError]);
-
-  async function more() {
-    setBusy(true);
-    try {
-      const p = await call<FeedPage>(`/companions/${id}/posts?cursor=${encodeURIComponent(cursor!)}`);
-      setPosts((all) => [...(all ?? []), ...p.items]);
-      setCursor(p.nextCursor);
-    } catch (e) {
-      handleError(e);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const update = useCallback((post: FeedPost) => setPosts((all) => all?.map((p) => (p.id === post.id ? post : p)) ?? all), []);
-  const open = posts?.find((p) => p.id === openId);
 
   if (error)
     return (
-      <Empty page title="This profile isn’t here" action={<ButtonLink href="/explore">Explore others</ButtonLink>}>
+      <Empty page title="This profile isn’t here" action={<ButtonLink href="/">See everyone</ButtonLink>}>
         {error}
       </Empty>
     );
@@ -63,10 +41,11 @@ export function Profile() {
       </div>
     );
 
+  const chat = `/c/${c.id}/chat`;
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-8 pt-2 sm:px-8 md:pt-6">
-      <div className="flex items-center justify-between px-2 sm:-mx-3 sm:px-0">
-        <button type="button" onClick={() => (window.history.length > 1 ? router.back() : router.push('/explore'))} aria-label="Back" className="icon-btn">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-10 px-4 pt-2 sm:px-8 md:pt-6">
+      <div className="-mx-2 -mb-6 flex items-center justify-between sm:-mx-3">
+        <button type="button" onClick={() => (window.history.length > 1 ? router.back() : router.push('/'))} aria-label="Back" className="icon-btn">
           <ArrowLeft className="size-6" />
         </button>
         <button type="button" onClick={() => report({ companionId: c.id, what: `${c.name}’s profile` })} aria-label={`Report ${c.name}’s profile`} title="Report" className="icon-btn text-muted">
@@ -74,75 +53,90 @@ export function Profile() {
         </button>
       </div>
 
-      <section className="flex flex-col gap-6 px-4 sm:flex-row sm:items-end sm:gap-10 sm:px-0">
-        {c.profilePhotoUrl && <img src={c.profilePhotoUrl} alt={`${c.name}, portrait`} className="aspect-[4/5] w-full rounded-[2rem] object-cover object-top sm:aspect-[3/4] sm:w-72" />}
+      <section className="flex flex-col gap-6 sm:flex-row sm:items-end sm:gap-10">
+        {c.profilePhotoUrl && (
+          <img src={c.profilePhotoUrl} alt={`${c.name}, portrait`} className="aspect-[4/5] max-h-[52dvh] w-full rounded-[2rem] sm:max-h-none object-cover object-top sm:aspect-[3/4] sm:w-72" />
+        )}
         <div className="flex flex-1 flex-col gap-5">
           <div>
             <h1 className="display-light flex items-center gap-3 text-[2.5rem] sm:text-[3rem]">
               {c.name} <AiTag />
             </h1>
             <p className="mt-1">
-              {c.age}, {c.city}. Speaks {c.languages.join(', ')}.
+              {c.age}, {c.city}
             </p>
           </div>
-          <p className="max-w-prose text-lg leading-relaxed text-fg">{c.bio}</p>
-          <p className="text-[0.9375rem]">{c.tags.join('  ·  ')}</p>
-          <p className="flex gap-6">
-            <span>
-              <strong className="font-semibold text-fg">{c.postCount ?? 0}</strong> posts
-            </span>
-            {c.followerCount !== null && (
-              <span>
-                <strong className="font-semibold text-fg">{c.followerCount.toLocaleString('en-IN')}</strong> followers
-              </span>
-            )}
-          </p>
-          <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
-            <ButtonLink href={`/c/${c.id}/chat`}>
-              <MessageCircle className="size-5" aria-hidden /> Message
-            </ButtonLink>
-            <FollowButton id={c.id} name={c.name} />
-          </div>
+          <p className="max-w-prose text-lg leading-relaxed text-fg">{c.situation || c.bio}</p>
+          <ButtonLink href={chat} className="w-full sm:w-fit sm:px-8">
+            <MessageCircle className="size-5" aria-hidden /> Message
+          </ButtonLink>
         </div>
       </section>
 
-      <section aria-label={`${c.name}’s posts`} className="flex flex-col items-center gap-6">
-        <ul className="grid w-full grid-cols-3 gap-0.5 sm:gap-2">
-          {!posts && Array.from({ length: 6 }, (_, i) => <li key={i} className="wait aspect-[4/5] rounded-none sm:rounded-2xl" />)}
-          {posts?.map((p) => (
-            <li key={p.id}>
-              <Tile post={p} name={c.name} onOpen={() => setOpenId(p.id)} />
-            </li>
-          ))}
-        </ul>
-        {posts?.length === 0 && <Empty title="Nothing posted yet">Follow {c.name} and you’ll see the first one.</Empty>}
-        {cursor && (
-          <Button variant="glass" busy={busy} onClick={() => void more()}>
-            More posts
-          </Button>
+      <div className="grid gap-8 sm:grid-cols-2 sm:gap-10">
+        {(c.relationship || c.story) && (
+          <Part title={WHO_IS[c.gender.toLowerCase()] ?? 'Who they are to you'}>
+            {c.relationship && <p className="text-lg text-fg">{c.relationship}</p>}
+            {c.story && <p className="leading-relaxed">{c.story}</p>}
+          </Part>
         )}
-      </section>
+        <Part title="About">
+          <p className="text-lg text-fg">{c.bio}</p>
+          <p>Speaks {c.languages.join(', ')}.</p>
+          {c.tags.length > 0 && (
+            <ul className="flex flex-wrap gap-2">
+              {c.tags.map((t) => (
+                <li key={t} className="rounded-full border border-rule px-3 py-1 text-sm text-fg">
+                  {t}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Part>
+      </div>
 
-      {open && (
-        <Modal title={`Post by ${c.name}`} onClose={() => setOpenId(null)}>
-          <div className="-mx-5 sm:mx-0">
-            <PostCard post={open} onChange={update} eager onNavigate={() => setOpenId(null)} />
-          </div>
-        </Modal>
+      {(!gallery || gallery.photos.length > 0 || gallery.inChat > 0) && (
+        <Part title="Photos">
+          <ul className="grid grid-cols-3 gap-1.5 sm:gap-3">
+            {!gallery && [0, 1, 2].map((i) => <li key={i} className="wait aspect-[4/5]" />)}
+            {gallery?.photos.map((p) => (
+              <li key={p.id}>
+                <Tile photo={p} name={c.name} onOpen={() => setViewing(p)} />
+              </li>
+            ))}
+            {!!gallery?.inChat && (
+              <li>
+                <Link href={chat} className="flex aspect-[4/5] flex-col items-center justify-center gap-2 rounded-2xl border border-rule p-2 text-center transition-colors hover:bg-card">
+                  <Lock className="size-5 text-muted" aria-hidden />
+                  <span className="text-sm leading-snug text-fg sm:text-base">{gallery.inChat} more, only in chat</span>
+                </Link>
+              </li>
+            )}
+          </ul>
+        </Part>
       )}
+
+      {viewing && <MediaViewer media={viewing} from={c} onClose={() => setViewing(null)} />}
     </div>
   );
 }
 
-function Tile({ post, name, onOpen }: { post: FeedPost; name: string; onOpen: () => void }) {
-  const { url, onError } = useFreshUrl(post);
-  const video = post.mediaType === 'VIDEO';
-  const src = post.locked || video ? post.previewUrl : url;
+function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <button type="button" onClick={onOpen} aria-label={post.locked ? `Premium post by ${name}` : post.alt || post.caption || `Post by ${name}`} className="group relative block aspect-[4/5] w-full cursor-pointer overflow-hidden bg-card sm:rounded-2xl">
-      {src && <img src={src} alt="" loading="lazy" onError={onError} className="size-full object-cover transition-transform duration-500 ease-cut group-hover:scale-[1.04]" />}
-      {post.locked && <Lock className="absolute inset-0 m-auto size-6 text-white drop-shadow" aria-hidden />}
-      {video && !post.locked && <Play className="absolute right-2 top-2 size-5 fill-white text-white drop-shadow" aria-hidden />}
+    <section className="flex flex-col gap-3">
+      <h2 className="title-sm">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Tile({ photo, name, onOpen }: { photo: Photo; name: string; onOpen: () => void }) {
+  const video = photo.type === 'VIDEO';
+  const src = video ? photo.previewUrl : photo.url;
+  return (
+    <button type="button" onClick={onOpen} aria-label={photo.caption || `Photo of ${name}`} className="group relative block aspect-[4/5] w-full cursor-pointer overflow-hidden rounded-2xl bg-card">
+      {src && <img src={src} alt="" loading="lazy" className="size-full object-cover transition-transform duration-500 ease-cut group-hover:scale-[1.04]" />}
+      {video && <Play className="absolute inset-0 m-auto size-7 fill-white text-white drop-shadow" aria-hidden />}
     </button>
   );
 }

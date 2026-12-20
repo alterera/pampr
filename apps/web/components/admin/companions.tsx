@@ -8,14 +8,12 @@ import { Avatar, Button, Empty, Segmented } from '@/components/ui';
 import { CompanionProfileForm, PhotoUploader } from './companion-form';
 import { Personality } from './personality';
 import type { Place } from './place';
-import { PostManager } from './posts';
 import { Badge } from './ui';
 
 const VIEWS = [
   { value: 'personality', label: 'Personality' },
   { value: 'profile', label: 'Profile' },
   { value: 'photos', label: 'Photos' },
-  { value: 'posts', label: 'Posts' },
 ] as const;
 
 /** A row of faces to choose from, where the page is about one companion at a time. */
@@ -77,16 +75,25 @@ export function Companions({ companions, who, view, go, reload }: { companions: 
         const photos = x._count?.media ?? 0;
         return (
           <li key={x.id}>
-            <button type="button" onClick={() => go({ section: 'companions', who: x.id })} className="group relative block aspect-[4/5] w-full cursor-pointer overflow-hidden rounded-[1.75rem] bg-ink-2 text-left">
+            <button
+              type="button"
+              onClick={() => go({ section: 'companions', who: x.id })}
+              className="group relative block aspect-[4/5] w-full cursor-pointer overflow-hidden rounded-[1.75rem] bg-ink-2 text-left"
+            >
               {x.profilePhotoUrl && (
-                <img src={x.profilePhotoUrl} alt="" loading="lazy" className={`size-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03] ${x.isActive ? '' : 'opacity-40'}`} />
+                <img
+                  src={x.profilePhotoUrl}
+                  alt=""
+                  loading="lazy"
+                  className={`size-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03] ${x.isActive ? '' : 'opacity-40'}`}
+                />
               )}
               <span className="absolute inset-x-0 bottom-0 flex flex-col gap-2 bg-linear-to-t from-ink via-ink/75 to-transparent p-4 pt-16">
                 <span className="title-sm leading-tight">{x.name}</span>
                 <span className="flex flex-wrap gap-1.5">
                   {!x.isActive && <Badge>Hidden</Badge>}
                   {!x.persona && <Badge tone="warn">Plain prompt</Badge>}
-                  <Badge tone={photos ? 'plain' : 'warn'}>{photos ? `${photos} chat photos` : 'No chat photos'}</Badge>
+                  <Badge tone={photos ? 'plain' : 'warn'}>{photos ? `${photos} photos` : 'No photos to send'}</Badge>
                 </span>
               </span>
             </button>
@@ -122,7 +129,7 @@ function Detail({ c, view, go, reload }: { c: AdminCompanion; view?: string; go:
         }
       >
         <Button variant="plain" onClick={() => go({ section: 'media', who: c.id })}>
-          <Images className="size-4" aria-hidden /> {photos ? `${photos} live in chat` : 'Add chat photos'}
+          <Images className="size-4" aria-hidden /> {photos ? `${photos} photos live` : 'Add photos'}
         </Button>
         <Button variant="plain" onClick={() => go({ section: 'test', who: c.id })}>
           <MessageCircle className="size-4" aria-hidden /> Test chat
@@ -138,7 +145,6 @@ function Detail({ c, view, go, reload }: { c: AdminCompanion; view?: string; go:
         {current === 'personality' && <Personality key={c.id} companion={c} onSaved={reload} />}
         {current === 'profile' && <CompanionProfileForm key={c.id} existing={c} onSaved={reload} />}
         {current === 'photos' && <PhotoUploader key={c.id} companion={c} onSaved={reload} />}
-        {current === 'posts' && <PostManager key={c.id} companion={c} onChanged={reload} />}
       </div>
     </>
   );

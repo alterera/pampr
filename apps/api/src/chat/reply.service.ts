@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { AiSettingsService } from '../ai/ai-settings.service.js';
 import { AiService, type ChatMessage } from '../ai/ai.service.js';
 import type { AiUsage } from '../ai/usage.js';
-import type { Companion, CompanionMedia, Post } from '../generated/prisma/client.js';
+import type { Companion, CompanionMedia } from '../generated/prisma/client.js';
 import { ChatMediaService, type MediaPlan } from './chat-media.service.js';
 import { asksAboutThem, closenessFor, directions, lengthFor, readMood, ReplyShaper, type Length } from './director.js';
 import { deniesMedia } from './media-request.js';
@@ -16,7 +16,6 @@ export interface Turn {
   mine: boolean; // written by the user
   content: string;
   media?: { type: 'IMAGE' | 'VIDEO'; caption: string } | null;
-  replyTo?: Post | null;
 }
 
 export interface ReplyInput {
@@ -31,7 +30,6 @@ export interface ReplyInput {
   messagesSent: number;
   sentMediaIds: string[];
   repliesSinceMedia: number;
-  replyTo?: Post | null;
 }
 
 export interface PreparedReply {
@@ -75,7 +73,17 @@ export class ReplyService {
       PLATFORM_GUARDRAILS,
       `--- Your character ---\n${characterPrompt(i.companion)}`,
       i.memory && `--- What you remember about them ---\n${i.memory}`,
-      mood === 'CRISIS' ? CRISIS_INSTRUCTION : directions({ mood, closeness, length, today: asksAboutThem(i.content) ? dayMood(i.companion, now) : null, now, lastReply: i.history.findLast((t) => !t.mine)?.content }),
+      mood === 'CRISIS'
+        ? CRISIS_INSTRUCTION
+        : directions({
+            mood,
+            closeness,
+            length,
+            hasStory: !!(i.companion.story || i.companion.relationship),
+            today: asksAboutThem(i.content) ? dayMood(i.companion, now) : null,
+            now,
+            lastReply: i.history.findLast((t) => !t.mine)?.content,
+          }),
       media.instructions,
     ];
     const messages: ChatMessage[] = [{ role: 'system', content: system.filter(Boolean).join('\n\n') }];
@@ -84,9 +92,9 @@ export class ReplyService {
       if (!t.mine && !t.media && deniesMedia(t.content)) continue;
       // The model remembers what it already sent (it never sees the files themselves).
       const note = t.media ? ` [sent a ${t.media.type === 'VIDEO' ? 'video' : 'photo'}: ${t.media.caption || 'untitled'}]` : '';
-      messages.push({ role: t.mine ? 'user' : 'assistant', content: `${t.replyTo ? replyNote(t.replyTo) : ''}${t.content}${note}`.trim() });
+      messages.push({ role: t.mine ? 'user' : 'assistant', content: `${t.content}${note}`.trim() });
     }
-    messages.push({ role: 'user', content: `${i.replyTo ? replyNote(i.replyTo) : ''}${i.content}` });
+    messages.push({ role: 'user', content: i.content });
     return { messages, mood, closeness, length, media };
   }
 
@@ -120,10 +128,4 @@ export class ReplyService {
     const chosen = tags.codes.map((c) => p.media.offered.get(c)).find((m) => m !== undefined);
     return { text: text.trim(), media: p.media.attach ?? chosen ?? null };
   }
-}
-
-/** Tells the companion which of their own posts the user is answering. */
-function replyNote(p: Post) {
-  const about = [p.description, p.caption && `caption: "${p.caption}"`].filter(Boolean).join('; ');
-  return `[replying to your ${p.kind === 'STORY' ? 'story' : 'post'}${about ? ` (${about})` : ''}] `;
 }

@@ -21,8 +21,8 @@ const FROM_HOUR = 18;
 const TO_HOUR = 22;
 
 /**
- * A followed companion writes first: at most one message a day per user, only if the last one was answered,
- * only to people who used the app this week, and never to someone who turned it off.
+ * A companion they have talked to writes first: at most one message a day per user, only if the last one was answered,
+ * only to people who chatted this week, and never to someone who turned it off.
  */
 @Injectable()
 export class FirstMessageService implements OnModuleInit, OnModuleDestroy {
@@ -62,17 +62,17 @@ export class FirstMessageService implements OnModuleInit, OnModuleDestroy {
       ageConfirmedAt: { not: null },
       OR: [{ pingedAt: null }, { pingedAt: { lt: startOfIstDay(now) } }],
     };
-    const wroteSince = (since: Date): Prisma.UserWhereInput => ({ chatSessions: { some: { messages: { some: { role: 'USER', createdAt: { gte: since } } } } } });
+    const chatSince = (since: Date): Prisma.ChatSessionWhereInput => ({ companion: { isActive: true }, messages: { some: { role: 'USER', createdAt: { gte: since } } } });
+    const wroteSince = (since: Date): Prisma.UserWhereInput => ({ chatSessions: { some: chatSince(since) } });
     const users = await this.prisma.user.findMany({
       where: {
         AND: [
           due,
-          { follows: { some: { companion: { isActive: true } } } },
-          { OR: [wroteSince(week), { follows: { some: { createdAt: { gte: week } } } }] },
+          wroteSince(week),
           { NOT: wroteSince(new Date(now.getTime() - 2 * HOUR_MS)) }, // they are here already
         ],
       },
-      select: { id: true, follows: { where: { companion: { isActive: true } }, select: { companionId: true } } },
+      select: { id: true, chatSessions: { where: chatSince(week), select: { companionId: true } } },
       take: BATCH,
     });
 
@@ -82,7 +82,7 @@ export class FirstMessageService implements OnModuleInit, OnModuleDestroy {
       const claimed = await this.prisma.user.updateMany({ where: { AND: [{ id: u.id }, due] }, data: { pingedAt: now, pingAnswered: false } });
       if (!claimed.count) continue;
       try {
-        if (await this.write(u.id, u.follows[Math.floor(Math.random() * u.follows.length)].companionId)) written++;
+        if (await this.write(u.id, u.chatSessions[Math.floor(Math.random() * u.chatSessions.length)].companionId)) written++;
       } catch (e) {
         this.logger.warn(`first message failed: ${e instanceof Error ? e.message : String(e)}`);
         await this.prisma.user.update({ where: { id: u.id }, data: { pingAnswered: true } }); // try again tomorrow
@@ -119,7 +119,10 @@ export class FirstMessageService implements OnModuleInit, OnModuleDestroy {
       { model: await this.aiSettings.chatModelFor(c), temperature: c.temperature, maxTokens: 80, onUsage: meter.add },
     );
     const text = await call.finally(meter.save);
-    const content = text.replace(/\[\[.*?\]\]/g, '').trim().replace(/^["“]|["”]$/g, '');
+    const content = text
+      .replace(/\[\[.*?\]\]/g, '')
+      .trim()
+      .replace(/^["“]|["”]$/g, '');
     if (!content) throw new Error('empty message');
     await this.prisma.$transaction([
       this.prisma.message.create({ data: { sessionId: session.id, role: 'COMPANION', content } }),

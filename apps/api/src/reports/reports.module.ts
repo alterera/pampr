@@ -3,33 +3,42 @@ import { z } from 'zod';
 import { CurrentUser, Roles, type AuthUser } from '../auth/decorators.js';
 import { parseInput } from '../common/validation.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { StorageService } from '../storage/storage.service.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
 
+const REVIEW_URL_TTL = 15 * 60;
+
 const reportSchema = z.object({
   companionId: z.string().uuid(),
-  postId: z.string().uuid().optional(),
+  mediaId: z.string().uuid().optional(),
   messageId: z.string().uuid().optional(),
   reason: z.enum(['UNDERAGE', 'ILLEGAL', 'REAL_PERSON', 'HARMFUL', 'OTHER']),
   details: z.string().trim().max(1_000).default(''),
 });
 
-/** Users flag a post, a message or a companion. Admins work through the open ones. */
+/** Users flag a photo, a message or a companion. Admins work through the open ones. */
 @Controller()
 export class ReportsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
 
   @Post('reports')
   async create(@Body() body: unknown, @CurrentUser() user: AuthUser) {
     const input = parseInput(reportSchema, body);
-    const { companionId, postId, messageId } = input;
-    const [companion, post, message] = await Promise.all([
+    const { companionId, mediaId, messageId } = input;
+    const [companion, media, message] = await Promise.all([
       this.prisma.companion.count({ where: { id: companionId } }),
-      postId ? this.prisma.post.count({ where: { id: postId, companionId } }) : 1,
+      // Only what they can see: a photo on the profile, or one that was sent to them.
+      mediaId
+        ? this.prisma.companionMedia.count({ where: { id: mediaId, companionId, OR: [{ isLive: true, publicUrl: { not: null } }, { messages: { some: { session: { userId: user.id } } } }] } })
+        : 1,
       // Only a message from the reporter's own chat.
       messageId ? this.prisma.message.count({ where: { id: messageId, session: { userId: user.id, companionId } } }) : 1,
     ]);
-    if (!companion || !post || !message) throw new NotFoundException({ code: 'NOT_FOUND', message: 'There is nothing to report here.' });
+    if (!companion || !media || !message) throw new NotFoundException({ code: 'NOT_FOUND', message: 'There is nothing to report here.' });
     await this.prisma.report.create({ data: { ...input, userId: user.id } });
     return { received: true };
   }
@@ -45,20 +54,24 @@ export class ReportsController {
       include: {
         user: { select: { email: true } },
         companion: { select: { name: true } },
-        post: { select: { caption: true, publicMediaUrl: true, posterUrl: true } },
-        message: { select: { content: true } },
+        media: true,
+        message: { select: { content: true, media: true } },
       },
     });
-    return rows.map((r) => ({
+    const about = rows.map((r) => r.media ?? r.message?.media ?? null);
+    const signed = await this.storage.signedUrls(
+      about.flatMap((m) => m?.privatePath ?? []),
+      REVIEW_URL_TTL,
+    );
+    return rows.map((r, i) => ({
       id: r.id,
       reason: r.reason,
       details: r.details,
       createdAt: r.createdAt,
       userEmail: r.user.email,
       companionName: r.companion.name,
-      postId: r.postId,
-      postPreviewUrl: r.post ? (r.post.posterUrl ?? r.post.publicMediaUrl) : null,
-      text: r.message?.content ?? r.post?.caption ?? null,
+      media: about[i] && { type: about[i].type, url: about[i].privatePath ? (signed.get(about[i].privatePath) ?? null) : about[i].publicUrl },
+      text: r.message?.content || about[i]?.caption || null,
     }));
   }
 

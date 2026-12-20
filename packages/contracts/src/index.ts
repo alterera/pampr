@@ -1,5 +1,4 @@
 export type Role = 'USER' | 'ADMIN';
-export type Visibility = 'FREE' | 'PREMIUM';
 
 export interface Me {
   id: string;
@@ -13,8 +12,6 @@ export interface Me {
   interestedIn: InterestedIn | null;
   /** Companions may write first. */
   allowPings: boolean;
-  /** Ids of followed companions. */
-  following: string[];
   /** Unread messages across all chats. */
   unread: number;
 }
@@ -40,6 +37,8 @@ export interface CompanionCard {
   languages: string[];
   tags: string[];
   bio: string;
+  /** One line: what is going on between them and the user right now. May be empty. */
+  situation: string;
   profilePhotoUrl: string | null;
   coverPhotoUrl: string | null;
   isOnline: boolean;
@@ -65,63 +64,24 @@ export interface AdminCategory extends Category {
 export interface CompanionProfile extends CompanionCard {
   welcomeMessage: string;
   icebreakers: string[];
-  postCount?: number;
-  /** null while there are too few to show. */
-  followerCount: number | null;
+  /** How they met, written to the user. */
+  story: string;
+  /** Who they are to the user. */
+  relationship: string;
 }
 
-export interface PostView {
-  id: string;
-  companionId: string;
-  mediaType: 'IMAGE' | 'VIDEO';
-  caption: string;
-  visibility: Visibility;
-  locked: boolean;
-  previewUrl: string | null;
-  mediaUrl: string | null;
-  /** What the photo shows; empty while locked. */
-  alt: string;
-  liked: boolean;
-  /** null while there are too few to show. */
-  likeCount: number | null;
-  publishedAt: string;
+/** GET /companions/:id/photos */
+export interface ProfilePhotos {
+  photos: { id: string; type: MediaKind; caption: string; url: string; previewUrl: string | null }[];
+  /** How many more they send only in chat. */
+  inChat: number;
 }
 
-/** The little a feed, story or chat list needs to show who it is. */
+/** The little a chat list or a photo needs to show who it is. */
 export interface CompanionMini {
   id: string;
   name: string;
   profilePhotoUrl: string;
-}
-
-export interface FeedPost extends PostView {
-  companion: CompanionMini;
-}
-
-export interface FeedPage {
-  items: FeedPost[];
-  nextCursor: string | null;
-}
-
-export interface StoryGroup {
-  companion: CompanionMini;
-  stories: PostView[];
-}
-
-export type PostKind = 'POST' | 'STORY';
-
-export interface AdminPost {
-  id: string;
-  companionId: string;
-  kind: PostKind;
-  mediaType: MediaKind;
-  caption: string;
-  visibility: Visibility;
-  previewUrl: string | null;
-  mediaUrl: string | null;
-  publishAt: string;
-  isApproved: boolean;
-  likeCount: number;
 }
 
 export type ReportReason = 'UNDERAGE' | 'ILLEGAL' | 'REAL_PERSON' | 'HARMFUL' | 'OTHER';
@@ -133,8 +93,8 @@ export interface AdminReport {
   createdAt: string;
   userEmail: string;
   companionName: string;
-  postId: string | null;
-  postPreviewUrl: string | null;
+  /** The photo or video it is about, if any. */
+  media: { type: MediaKind; url: string | null } | null;
   text: string | null;
 }
 
@@ -165,7 +125,7 @@ export interface Persona {
 }
 
 /** Admin view of a companion (includes private fields). */
-export interface AdminCompanion extends Omit<CompanionProfile, 'followerCount'> {
+export interface AdminCompanion extends CompanionProfile {
   /** null: the companion still runs on the plain `systemPrompt`. */
   persona: Persona | null;
   systemPrompt: string;
@@ -178,19 +138,21 @@ export interface AdminCompanion extends Omit<CompanionProfile, 'followerCount'> 
   referenceSheetUrl: string | null;
   isActive: boolean;
   categoryIds: string[];
-  /** Posts, and library items that are live in chat. */
-  _count?: { posts: number; media: number };
+  /** Library items that are live. */
+  _count?: { media: number };
 }
 
 export type MediaKind = 'IMAGE' | 'VIDEO';
 
-/** A photo/video a companion sent in chat (never includes the private URL). */
+/** A photo/video a companion sent in chat. */
 export interface ChatMediaView {
   id: string;
   type: MediaKind;
   caption: string;
   previewUrl: string | null;
   unlocked: boolean;
+  /** Set once it is open. Short-lived: GET /chat/media/:id/url gives a fresh one. */
+  url: string | null;
 }
 
 export interface ChatMessageView {
@@ -199,8 +161,14 @@ export interface ChatMessageView {
   content: string;
   createdAt: string;
   media: ChatMediaView | null;
-  /** The post or story this message answers. */
-  replyTo: { id: string; kind: PostKind; caption: string; previewUrl: string | null } | null;
+}
+
+/** GET /chat/photos: everything companions have sent this user, newest first. */
+export interface MyPhotos {
+  items: { id: string; companion: CompanionMini; media: ChatMediaView; sentAt: string }[];
+  /** Pass as ?before= for the next page. */
+  nextCursor: string | null;
+  freeMediaLeft: number;
 }
 
 export interface InboxItem {
@@ -237,7 +205,7 @@ export interface AdminOverview {
   messages: { today: number; last7d: number };
   premium: { active: number; sales30d: number; revenue30dInr: number; payingUsers: number };
   /** Waiting for the admin. */
-  todo: { reports: number; postsToApprove: number; mediaDrafts: number };
+  todo: { reports: number; mediaDrafts: number };
   /** AI used by all free users today, and the most they may use. */
   freeBudget: { spentInr: number; budgetInr: number };
 }
@@ -298,6 +266,8 @@ export interface AdminMedia {
   sourceMediaId: string | null;
   error: string | null;
   isLive: boolean;
+  /** Shown to everyone on the profile. */
+  onProfile: boolean;
   sentCount: number;
   unlockCount: number;
   createdAt: string;

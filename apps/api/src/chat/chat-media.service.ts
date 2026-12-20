@@ -15,6 +15,9 @@ const OFFER_SIZE = 8;
 /** Without a request, the companion may send media at most every N replies. */
 const MIN_REPLIES_BETWEEN_MEDIA = 4;
 const VIDEO_URL_TTL = 15 * 60;
+/** Photos inside a chat or a gallery: long enough to scroll through them. The app asks for a fresh link after that. */
+const VIEW_URL_TTL = 15 * 60;
+const PHOTOS_PAGE = 60;
 
 export interface MediaContext {
   companionId: string;
@@ -104,7 +107,7 @@ They want to see a photo and you have none to send right now. Stay in character 
     const wanted = request;
     const text = `${teased ? c.previous : ''} ${c.content}`;
     const [best] = shuffle(items)
-      .map((m) => ({ m, score: fitScore(m, wanted, text, c.mood === 'INTIMATE') }))
+      .map((m) => ({ m, score: fitScore(m, wanted, text, c.mood === 'INTIMATE') - (m.publicUrl ? 1 : 0) })) // they may have seen the profile already
       .sort((x, y) => y.score - x.score);
     return plan(
       'SENT',
@@ -119,16 +122,50 @@ Write one short line to go with it, as if you just sent it. Don't describe it. I
   async views(userId: string, media: CompanionMedia[]) {
     const ids = [...new Set(media.map((m) => m.id))];
     const premium = ids.length > 0 && (await this.subs.isPremium(userId));
-    const owned = ids.length && !premium
-      ? new Set((await this.prisma.chatMediaUnlock.findMany({ where: { userId, mediaId: { in: ids } }, select: { mediaId: true } })).map((u) => u.mediaId))
-      : new Set<string>();
-    return new Map(media.map((m) => [m.id, toChatMediaView(m, premium || owned.has(m.id))]));
+    const owned =
+      ids.length && !premium ? new Set((await this.prisma.chatMediaUnlock.findMany({ where: { userId, mediaId: { in: ids } }, select: { mediaId: true } })).map((u) => u.mediaId)) : new Set<string>();
+    const open = media.filter((m) => premium || m.publicUrl || owned.has(m.id));
+    const signed = await this.storage.signedUrls(
+      open.flatMap((m) => (m.publicUrl ? [] : (m.privatePath ?? []))),
+      VIEW_URL_TTL,
+    );
+    const urls = new Map(open.map((m) => [m.id, m.publicUrl ?? signed.get(m.privatePath ?? '') ?? null]));
+    return new Map(media.map((m) => [m.id, toChatMediaView(m, urls.get(m.id) ?? null)]));
+  }
+
+  /** Everything companions have sent this user, newest first. `before` is the id of the last message already shown. */
+  async mine(userId: string, before?: string) {
+    const last = before ? await this.prisma.message.findFirst({ where: { id: before, session: { userId } }, select: { id: true, createdAt: true } }) : null;
+    if (before && !last) throw new NotFoundException({ code: 'NOT_FOUND', message: 'That photo isn’t here any more.' });
+    const rows = await this.prisma.message.findMany({
+      where: {
+        mediaId: { not: null },
+        session: { userId },
+        ...(last && { OR: [{ createdAt: { lt: last.createdAt } }, { createdAt: last.createdAt, id: { lt: last.id } }] }),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: PHOTOS_PAGE + 1,
+      include: { media: true, session: { select: { companion: { select: { id: true, name: true, profilePhotoUrl: true } } } } },
+    });
+    const shown = rows.slice(0, PHOTOS_PAGE);
+    const [views, freeMediaLeft] = await Promise.all([
+      this.views(
+        userId,
+        shown.map((r) => r.media!),
+      ),
+      this.entitlements.freeMediaLeft(userId),
+    ]);
+    return {
+      items: shown.map((r) => ({ id: r.id, companion: r.session.companion, media: views.get(r.mediaId!)!, sentAt: r.createdAt })),
+      nextCursor: rows.length > PHOTOS_PAGE ? shown.at(-1)!.id : null,
+      freeMediaLeft,
+    };
   }
 
   /** Free users can open a few items, once each. Premium opens everything, so it needs no record. */
   async unlock(userId: string, mediaId: string) {
     const media = await this.findSentToUser(userId, mediaId);
-    if (!(await this.canOpen(userId, mediaId))) {
+    if (!(await this.canOpen(userId, media))) {
       await this.locks.withLock(
         `unlock:${userId}`,
         15_000,
@@ -139,9 +176,10 @@ Write one short line to go with it, as if you just sent it. Don't describe it. I
         'One moment, still opening the last one.',
       );
     }
+    const url = await this.link(media);
     return {
-      media: toChatMediaView(media, true),
-      url: await this.signed(media),
+      media: toChatMediaView(media, url),
+      url,
       expiresIn: this.ttl(media),
       freeMediaLeft: await this.entitlements.freeMediaLeft(userId),
     };
@@ -150,23 +188,23 @@ Write one short line to go with it, as if you just sent it. Don't describe it. I
   /** Fresh short-lived URL for media this user can open. */
   async url(userId: string, mediaId: string) {
     const media = await this.findSentToUser(userId, mediaId);
-    if (!(await this.canOpen(userId, mediaId))) throw new PremiumRequiredError();
-    return { url: await this.signed(media), expiresIn: this.ttl(media) };
+    if (!(await this.canOpen(userId, media))) throw new PremiumRequiredError();
+    return { url: await this.link(media), expiresIn: this.ttl(media) };
   }
 
-  private async canOpen(userId: string, mediaId: string) {
-    if (await this.subs.isPremium(userId)) return true;
+  private async canOpen(userId: string, { id: mediaId, publicUrl }: CompanionMedia) {
+    if (publicUrl || (await this.subs.isPremium(userId))) return true;
     return (await this.prisma.chatMediaUnlock.findUnique({ where: { userId_mediaId: { userId, mediaId } } })) !== null;
   }
 
   private async findSentToUser(userId: string, mediaId: string) {
     const msg = await this.prisma.message.findFirst({ where: { mediaId, session: { userId } }, include: { media: true } });
-    if (!msg?.media?.privatePath) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Media not found.' });
+    if (!msg?.media?.privatePath && !msg?.media?.publicUrl) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Media not found.' });
     return msg.media;
   }
 
-  private signed(m: CompanionMedia) {
-    return this.storage.signedUrl(m.privatePath!, this.ttl(m));
+  private async link(m: CompanionMedia) {
+    return m.publicUrl ?? (await this.storage.signedUrl(m.privatePath!, this.ttl(m)));
   }
 
   private ttl(m: CompanionMedia) {

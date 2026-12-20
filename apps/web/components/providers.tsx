@@ -1,8 +1,8 @@
 'use client';
 
-import type { Me, MessageAllowance, PostView } from '@pampr/contracts';
+import type { Me, MessageAllowance } from '@pampr/contracts';
 import { useRouter } from 'next/navigation';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, streamSse, type ApiOptions, type SseEvent } from '@/lib/api';
 import { authClient } from '@/lib/auth-client';
 import { PremiumSheet } from './premium/premium-sheet';
@@ -10,12 +10,6 @@ import { ReportDialog, type ReportTarget } from './report-dialog';
 
 /** The session as the API's httpOnly cookie says it is. */
 type Status = 'loading' | 'in' | 'out' | 'offline';
-
-/** A post the user tapped "Reply" on, waiting for the chat to open. */
-export interface ReplyDraft {
-  companionId: string;
-  post: Pick<PostView, 'id' | 'caption' | 'previewUrl'> & { kind: 'POST' | 'STORY' };
-}
 
 interface AppCtx {
   status: Status;
@@ -32,9 +26,6 @@ interface AppCtx {
   /** Offers Premium, with the reason on top. */
   openPremium: (reason?: string) => void;
   report: (target: ReportTarget) => void;
-  toggleFollow: (companionId: string) => Promise<void>;
-  reply: ReplyDraft | null;
-  setReply: (draft: ReplyDraft | null) => void;
   /** Deals with an API error: opens Premium or the 18+ step when that's the answer, otherwise shows the message. */
   handleError: (e: unknown) => void;
 }
@@ -56,11 +47,6 @@ export function Providers({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState<{ text: string; n: number } | null>(null);
   const [premium, setPremium] = useState<{ reason?: string } | null>(null);
   const [reporting, setReporting] = useState<ReportTarget | null>(null);
-  const [reply, setReply] = useState<ReplyDraft | null>(null);
-  const meRef = useRef<Me | null>(null);
-  useEffect(() => {
-    meRef.current = me;
-  }, [me]);
 
   const toast = useCallback((text: string) => setMessage((m) => ({ text, n: (m?.n ?? 0) + 1 })), []);
   useEffect(() => {
@@ -98,7 +84,6 @@ export function Providers({ children }: { children: ReactNode }) {
     const { error } = await authClient.signOut();
     if (error) return toast('Couldn’t sign you out. Please try again.'); // still signed in on the server, so keep showing it
     setMe(null);
-    setReply(null);
     setStatus('out');
   }, [toast]);
 
@@ -112,24 +97,9 @@ export function Providers({ children }: { children: ReactNode }) {
     [openPremium, router, refreshMe, toast],
   );
 
-  const toggleFollow = useCallback(
-    async (id: string) => {
-      const on = !meRef.current?.following.includes(id);
-      const set = (follow: boolean) => setMe((m) => (m ? { ...m, following: follow ? [...m.following.filter((x) => x !== id), id] : m.following.filter((x) => x !== id) } : m));
-      set(on);
-      try {
-        await api(`/companions/${id}/follow`, { method: on ? 'PUT' : 'DELETE' });
-      } catch (e) {
-        set(!on);
-        handleError(e);
-      }
-    },
-    [handleError],
-  );
-
   const value = useMemo<AppCtx>(
-    () => ({ status, me, refreshMe, patchMe, setAllowance, signOut, call: api, stream: streamSse, toast, openPremium, report: setReporting, toggleFollow, reply, setReply, handleError }),
-    [status, me, refreshMe, patchMe, setAllowance, signOut, toast, openPremium, toggleFollow, reply, handleError],
+    () => ({ status, me, refreshMe, patchMe, setAllowance, signOut, call: api, stream: streamSse, toast, openPremium, report: setReporting, handleError }),
+    [status, me, refreshMe, patchMe, setAllowance, signOut, toast, openPremium, handleError],
   );
 
   return (

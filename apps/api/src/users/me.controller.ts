@@ -27,7 +27,7 @@ export class MeController {
     return this.view(await this.users.updatePreferences(user.id, parseInput(preferencesSchema, body)));
   }
 
-  /** User declares they are 18+. Required before posts, chat and purchases. */
+  /** User declares they are 18+. Required before chat, photos and purchases. */
   @Post('confirm-age')
   @HttpCode(200)
   async confirmAge(@CurrentUser() user: AuthUser) {
@@ -36,7 +36,7 @@ export class MeController {
 
   private async view(u: User) {
     const premium = await this.subs.premiumSummary(u.id);
-    const [messages, social] = await Promise.all([this.entitlements.messageAllowance(u.id, premium !== null), this.users.social(u.id)]);
-    return { ...toMeDto(u), premium, messages, ...social };
+    const [messages, unread] = await Promise.all([this.entitlements.messageAllowance(u.id, premium !== null), this.users.unread(u.id)]);
+    return { ...toMeDto(u), premium, messages, unread };
   }
 }

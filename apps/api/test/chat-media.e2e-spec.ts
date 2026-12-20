@@ -159,13 +159,16 @@ describe('Chat media + model selection', () => {
     expect(sys).toContain('This photo of you goes out with your reply: "mirror selfie in a red saree"');
     expect(sys).not.toContain('draft, not reviewed');
 
-    const tokens = events.filter((e) => e.event === 'token').map((e) => e.data.t).join('');
+    const tokens = events
+      .filter((e) => e.event === 'token')
+      .map((e) => e.data.t)
+      .join('');
     expect(tokens).not.toContain('[[');
     expect(tokens).not.toContain('SEND');
     const done = events.at(-1)!;
     expect(done.event).toBe('done');
     expect(done.data.message.content).toBe('Ye lo sirf tumhare liye 😘');
-    expect(done.data.message.media).toMatchObject({ id: item.id, type: 'IMAGE', unlocked: false, previewUrl: expect.any(String) });
+    expect(done.data.message.media).toMatchObject({ id: item.id, type: 'IMAGE', unlocked: false, url: null, previewUrl: expect.any(String) });
     expect(JSON.stringify(done.data)).not.toContain('privatePath');
 
     // History shows it; the LLM remembers what it sent; an already-sent item isn't offered again.
@@ -174,7 +177,12 @@ describe('Chat media + model selection', () => {
     expect(hist.body.data.freeMediaLeft).toBe(1);
     ai.reply = ['aur kya? ', '[[SEND:m1]]'];
     const again = await send(token);
-    expect(ai.calls.at(-1)!.messages.map((m) => m.content).join('\n')).toContain('[sent a photo: mirror selfie in a red saree]');
+    expect(
+      ai.calls
+        .at(-1)!
+        .messages.map((m) => m.content)
+        .join('\n'),
+    ).toContain('[sent a photo: mirror selfie in a red saree]');
     expect(again.at(-1)!.data.message.media).toBeNull(); // nothing unsent left → tag ignored
     expect(ai.calls.at(-1)!.messages[0].content).toContain('you have none to send right now');
   });
@@ -187,9 +195,26 @@ describe('Chat media + model selection', () => {
     ai.reply = ['[[SEND:', 'm1]]', ' Dekho kya bana rahi hoon'];
     const events = await send(token, 'kya kar rahi ho');
     expect(ai.calls.at(-1)!.messages[0].content).toContain('m1: chai on the balcony (photo)');
-    expect(events.filter((e) => e.event === 'token').map((e) => e.data.t).join('')).toBe('Dekho kya bana rahi hoon');
+    expect(
+      events
+        .filter((e) => e.event === 'token')
+        .map((e) => e.data.t)
+        .join(''),
+    ).toBe('Dekho kya bana rahi hoon');
     expect(events.at(-1)!.data.message).toMatchObject({ content: 'Dekho kya bana rahi hoon', media: { id: item.id } });
   }, 30_000);
+
+  it('the companion knows the story people read on the profile', async () => {
+    const { token } = await newUser();
+    const patch = (body: object) => http().patch(`/admin/companions/${companionId}`).set(auth(adminToken)).send(body).expect(200);
+    await patch({ situation: 'Her door is open.', story: 'She moved in during the rains.', relationship: 'The neighbour' });
+    ai.reply = ['hi'];
+    await send(token, 'hi');
+    const sys = ai.calls.at(-1)!.messages[0].content;
+    for (const text of ['Her door is open.', 'She moved in during the rains.', 'The neighbour', 'Your story with them is only beginning']) expect(sys).toContain(text);
+    expect(sys).not.toContain('You only just met');
+    await patch({ situation: '', story: '', relationship: '' });
+  });
 
   it('structured personality: teases once, then sends; old "I can’t send photos" replies are kept from the model', async () => {
     const made = await http()
@@ -225,7 +250,11 @@ describe('Chat media + model selection', () => {
     expect(res.body.data).toMatchObject({ reply: 'Bas hi?', words: 2, mood: 'CASUAL', photo: 'NONE', media: null, model: 'some/model' });
     expect(ai.calls.at(-1)!.messages[0].content).toContain('CORE OF TARA');
     expect(await ctx.prisma.message.count()).toBe(before);
-    await http().post(url).set(auth((await newUser()).token)).send({ content: 'hi' }).expect(403);
+    await http()
+      .post(url)
+      .set(auth((await newUser()).token))
+      .send({ content: 'hi' })
+      .expect(403);
 
     const patch = (body: object) => http().patch(`/admin/companions/${companionId}`).set(auth(adminToken)).send(body);
     await patch({ temperature: 0.5, tags: ['Calm'] }).expect(200);
@@ -276,6 +305,36 @@ describe('Chat media + model selection', () => {
     expect(await ctx.prisma.chatMediaUnlock.count({ where: { userId: id } })).toBe(1);
   });
 
+  it('my photos: everything sent to this user, newest first, with links only for what is open', async () => {
+    const { token } = await newUser();
+    const mine = async (q = '') => (await http().get(`/chat/photos${q}`).set(auth(token)).expect(200)).body.data;
+    expect(await mine()).toEqual({ items: [], nextCursor: null, freeMediaLeft: 1 });
+    const a = await addMedia('photo A');
+    await send(token);
+    const b = await addMedia('photo B');
+    await send(token);
+    await http().post(`/chat/media/${a.id}/unlock`).set(auth(token)).expect(200);
+    const { items, freeMediaLeft } = await mine();
+    expect(items.map((i: { media: { id: string } }) => i.media.id)).toEqual([b.id, a.id]);
+    expect(items[0]).toMatchObject({ companion: { id: companionId, name: 'Media Riya' }, media: { unlocked: false, url: null } });
+    expect(items[1].media).toMatchObject({ unlocked: true, url: expect.stringContaining(a.privatePath!) });
+    expect(freeMediaLeft).toBe(0);
+    expect((await mine(`?before=${items[0].id}`)).items).toHaveLength(1);
+    const other = await newUser();
+    await http().get(`/chat/photos?before=${items[0].id}`).set(auth(other.token)).expect(404);
+    await http().get('/chat/photos?before=x').set(auth(token)).expect(422);
+  });
+
+  it('a photo that is on the profile arrives open and costs no free try', async () => {
+    const { id, token } = await newUser();
+    const item = await addMedia('on the profile');
+    await ctx.prisma.companionMedia.update({ where: { id: item.id }, data: { publicUrl: 'https://media.test/open.webp', privatePath: null } });
+    const done = (await send(token)).at(-1)!;
+    expect(done.data.message.media).toMatchObject({ id: item.id, unlocked: true, url: 'https://media.test/open.webp' });
+    expect((await http().post(`/chat/media/${item.id}/unlock`).set(auth(token)).expect(200)).body.data).toMatchObject({ url: 'https://media.test/open.webp', freeMediaLeft: 1 });
+    expect(await ctx.prisma.chatMediaUnlock.count({ where: { userId: id } })).toBe(0);
+  });
+
   it('media never sent to this user → 404, Premium or not', async () => {
     const { token } = await newUser();
     const item = await addMedia('saree photo');
@@ -291,7 +350,7 @@ describe('Chat media + model selection', () => {
     const sub = (await http().post('/admin/subscriptions/grant').set(auth(adminToken)).send({ email, planCode: 'm1' }).expect(201)).body.data;
     const a = await addMedia('photo A');
     const done = (await send(token)).at(-1)!;
-    expect(done.data.message.media).toMatchObject({ id: a.id, unlocked: true });
+    expect(done.data.message.media).toMatchObject({ id: a.id, unlocked: true, url: expect.stringContaining(a.privatePath!) });
     await http().get(`/chat/media/${a.id}/url`).set(auth(token)).expect(200);
     await http().post(`/chat/media/${a.id}/unlock`).set(auth(token)).expect(200);
     expect(await ctx.prisma.chatMediaUnlock.count({ where: { userId: id } })).toBe(0);
@@ -335,11 +394,7 @@ describe('Chat media + model selection', () => {
       .send({ prompt: 'a teen girl in a school uniform' })
       .expect(422)
       .expect((r) => expect(r.body.error.code).toBe('PROMPT_REJECTED'));
-    await http()
-      .post(`/admin/companions/${companionId}/media/generate-video`)
-      .set(auth(adminToken))
-      .send({ sourceMediaId: src.id, prompt: 'make her look underage' })
-      .expect(422);
+    await http().post(`/admin/companions/${companionId}/media/generate-video`).set(auth(adminToken)).send({ sourceMediaId: src.id, prompt: 'make her look underage' }).expect(422);
   });
 
   it('non-admins cannot reach the media library or AI settings', async () => {

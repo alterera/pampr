@@ -1,5 +1,5 @@
 # Pampr web app
 
-The app: feed, stories, Explore, chats, profiles, Premium, settings and admin. From the repo root, run `pnpm install`, then `pnpm dev:web` (http://localhost:3000).
+The app: companions, chats, photos, Premium, settings and admin. From the repo root, run `pnpm install`, then `pnpm dev:web` (http://localhost:3000).
 
 Needs `apps/web/.env.local` with `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_SITE_URL`.

@@ -38,6 +38,9 @@ const CLOSENESS: Record<Closeness, string> = {
   ATTACHED: 'You mean a lot to each other. Warm, unguarded, at home with them.',
 };
 
+/** Their story says how they know each other, so "you only just met" would contradict it. */
+const NEW_WITH_STORY = 'Your story with them is only beginning. Stay true to how you know each other, and don’t invent memories beyond it.';
+
 const MOMENT: Record<ReplyMood, string> = {
   CRISIS: '',
   SAD: 'They are having a hard time. Drop the teasing. Name what they feel, then stay with it. No advice unless they ask for it.',
@@ -79,13 +82,13 @@ export function lengthFor(mood: ReplyMood, content: string, persona: Persona | n
 export const countWords = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 /** The last part of the prompt: how this one reply should be. */
-export function directions(o: { mood: ReplyMood; closeness: Closeness; length: Length; today: string | null; now: Date; lastReply: string | undefined }): string {
+export function directions(o: { mood: ReplyMood; closeness: Closeness; length: Length; hasStory?: boolean; today: string | null; now: Date; lastReply: string | undefined }): string {
   if (o.mood === 'CRISIS') return '';
   return [
     '--- This reply ---',
     `It is ${partOfDay(o.now)} in India. Don’t mention the time unless they do.`,
     o.today && `If they ask about you or your day: ${o.today}. Put it in your own words, and don’t repeat what you already said about it.`,
-    CLOSENESS[o.closeness],
+    o.closeness === 'NEW' && o.hasStory ? NEW_WITH_STORY : CLOSENESS[o.closeness],
     MOMENT[o.mood],
     `Length: at most ${o.length.words} words${o.length.bubbles === 1 ? ', as one message' : `, as one message or up to ${o.length.bubbles} short ones, each on its own line`}. Shorter is better. Match their energy.`,
     o.lastReply?.trim().endsWith('?') ? 'You asked a question last time, so don’t end with one now.' : 'One question at most, and only if you really want to know.',
@@ -105,7 +108,9 @@ function partOfDay(now: Date): string {
 
 /** They want to hear about the companion, so the mood of the day has a place. Otherwise it stays out of the prompt. */
 export const asksAboutThem = (text: string) =>
-  /\b(kais[ie] (ho|hai)|kya (kar|chal)|kya kiya|how are you|how('s| is| was) (your|you)|what('s| is| are) (up|you)|wyd|sup|your day|(tumhara|aapka|tera) din|(tum|aap) (batao|sunao|bolo)|aur (batao|sunao)|hi+|hello|hey+|good (morning|evening|afternoon))\b/i.test(text);
+  /\b(kais[ie] (ho|hai)|kya (kar|chal)|kya kiya|how are you|how('s| is| was) (your|you)|what('s| is| are) (up|you)|wyd|sup|your day|(tumhara|aapka|tera) din|(tum|aap) (batao|sunao|bolo)|aur (batao|sunao)|hi+|hello|hey+|good (morning|evening|afternoon))\b/i.test(
+    text,
+  );
 
 /**
  * Keeps a streamed reply to its length. Models overrun what they're told, so this ends the reply at a sentence,

@@ -2,8 +2,7 @@ import type { ChatMediaView, ChatMessageView } from '@pampr/contracts';
 import { Crown, Loader2, Lock, Play, RotateCcw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { clock } from '@/lib/time';
-
-type Quote = NonNullable<ChatMessageView['replyTo']>;
+import { useFreshUrl } from '../media';
 
 export interface Msg {
   key: string;
@@ -13,12 +12,11 @@ export interface Msg {
   text: string;
   at?: string;
   media?: ChatMediaView | null;
-  replyTo?: Quote | null;
   /** The reply to this message didn't come, so it doesn't count. */
   failed?: string;
 }
 
-export const fromView = (m: ChatMessageView): Msg => ({ key: m.id, id: m.id, mine: m.role === 'USER', text: m.content, at: m.createdAt, media: m.media, replyTo: m.replyTo });
+export const fromView = (m: ChatMessageView): Msg => ({ key: m.id, id: m.id, mine: m.role === 'USER', text: m.content, at: m.createdAt, media: m.media });
 
 /** One message, as in iMessage. Messages from the same person sit closer together, and the last one has the tail. */
 export function Message({
@@ -42,7 +40,6 @@ export function Message({
   const parts = m.mine ? [m.text].filter(Boolean) : m.text.split('\n').filter((t) => t.trim());
   return (
     <li className={`flex flex-col gap-1 ${m.mine ? 'items-end' : 'items-start'} ${first ? 'mt-4' : 'mt-1'}`}>
-      {m.replyTo && <QuotedPost quote={m.replyTo} name={name} />}
       {parts.map((text, i) => (
         <div
           key={i}
@@ -64,55 +61,33 @@ export function Message({
   );
 }
 
-/** Which post or story a message answers. */
-export function QuotedPost({ quote, name }: { quote: Quote; name: string }) {
-  return (
-    <div className="mb-0.5 flex max-w-[80%] items-center gap-3 rounded-2xl border border-rule p-1.5 pr-4 text-sm">
-      {quote.previewUrl && <img src={quote.previewUrl} alt="" className="size-12 shrink-0 rounded-xl object-cover" />}
-      <span className="min-w-0">
-        <span className="block">
-          {name}’s {quote.kind === 'STORY' ? 'story' : 'post'}
-        </span>
-        {quote.caption && <span className="block truncate text-fg">{quote.caption}</span>}
-      </span>
-    </div>
-  );
-}
-
 /** A photo or video sent in chat. Blurred until it's opened. */
-export function MediaMessage({
-  media,
-  name,
-  premium,
-  freeLeft,
-  busy,
-  onUnlock,
-  onOpen,
-}: {
-  media: ChatMediaView;
-  name: string;
-  premium: boolean;
-  freeLeft: number;
-  busy: boolean;
-  onUnlock: () => void;
-  onOpen: () => void;
-}) {
+export function MediaMessage({ media, name, premium, freeLeft, busy, onOpen }: { media: ChatMediaView; name: string; premium: boolean; freeLeft: number; busy: boolean; onOpen: () => void }) {
+  const { url, onError } = useFreshUrl(media);
   const video = media.type === 'VIDEO';
   const what = video ? 'video' : 'photo';
+  const box = 'relative aspect-[4/5] w-60 max-w-[80%] cursor-pointer overflow-hidden rounded-[1.4rem] bg-card';
+
+  if (media.unlocked && !video)
+    return (
+      <button type="button" onClick={onOpen} aria-label={`Open the photo ${name} sent`} className={box}>
+        <img src={url ?? undefined} alt={media.caption} onError={onError} className="size-full object-cover" />
+      </button>
+    );
   const needsPremium = !premium && freeLeft < 1;
   return (
-    <button type="button" onClick={media.unlocked ? onOpen : onUnlock} disabled={busy} className="relative aspect-[4/5] w-60 max-w-[80%] cursor-pointer overflow-hidden rounded-[1.4rem] bg-card">
+    <button type="button" onClick={onOpen} disabled={busy} className={box}>
       {media.previewUrl && <img src={media.previewUrl} alt="" className="size-full scale-110 object-cover" />}
       <span className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink/35 p-4 text-center text-white">
         {busy ? (
           <Loader2 className="size-7 animate-spin" aria-hidden />
         ) : media.unlocked ? (
-          video && <Play className="size-9 fill-white drop-shadow" aria-hidden />
+          <Play className="size-9 fill-white drop-shadow" aria-hidden />
         ) : (
           <Lock className="size-7 drop-shadow" aria-hidden />
         )}
         {media.unlocked ? (
-          <span className="font-medium drop-shadow">{video ? 'Play video' : 'View photo'}</span>
+          <span className="font-medium drop-shadow">Play video</span>
         ) : (
           <>
             <span className="text-balance font-medium leading-snug drop-shadow">

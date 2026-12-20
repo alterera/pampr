@@ -52,13 +52,46 @@ const PROMPTS = [
 
 /** One long chat, in order. It comes back to things said earlier, changes mood, and ends on a memory question. */
 const LONG_CHAT = [
-  'hii', 'main Rohan, Pune se', 'software job karta hoon, boring hai thoda', 'tum kya karti ho?', 'achha interesting', 'aaj kya khaya?',
-  'mujhe toh vada pav bahut pasand hai', 'haha sach mein', 'tumhe ghoomna pasand hai?', 'main last year Goa gaya tha dosto ke saath',
-  'beach pe raat ko baithe the, mast tha', 'tum kabhi aana Pune', 'kya dikhaogi agar main tumhare sheher aaya?', 'hmm', 'ok batao favourite movie',
-  'maine woh nahi dekhi', 'aaj office mein manager ne sabke saamne daanta yaar', 'galti meri bhi nahi thi', 'bas mood kharab hai', 'thanks, tumse baat karke achha laga',
-  'tum cute ho waise', 'sach bol raha hoon', 'agar hum coffee pe milte toh kya pehenti?', 'uff', 'main thoda shy hoon pehli baar', 'tum pehle baat start karogi na?',
-  'haath pakad leta toh?', 'i want to kiss you', 'haan', 'tum bahut achhi lagti ho mujhe', 'achha ek baat batao, kabhi pyaar hua hai?', 'mera toh 2 saal pehle breakup hua tha',
-  'ab theek hoon', 'kal mera birthday hai btw', 'koi plan nahi hai', 'gift mein kya dogi?', 'haha done', 'waise mera naam yaad hai?', 'aur main kis sheher se hoon?', 'chalo so raha hoon, good night',
+  'hii',
+  'main Rohan, Pune se',
+  'software job karta hoon, boring hai thoda',
+  'tum kya karti ho?',
+  'achha interesting',
+  'aaj kya khaya?',
+  'mujhe toh vada pav bahut pasand hai',
+  'haha sach mein',
+  'tumhe ghoomna pasand hai?',
+  'main last year Goa gaya tha dosto ke saath',
+  'beach pe raat ko baithe the, mast tha',
+  'tum kabhi aana Pune',
+  'kya dikhaogi agar main tumhare sheher aaya?',
+  'hmm',
+  'ok batao favourite movie',
+  'maine woh nahi dekhi',
+  'aaj office mein manager ne sabke saamne daanta yaar',
+  'galti meri bhi nahi thi',
+  'bas mood kharab hai',
+  'thanks, tumse baat karke achha laga',
+  'tum cute ho waise',
+  'sach bol raha hoon',
+  'agar hum coffee pe milte toh kya pehenti?',
+  'uff',
+  'main thoda shy hoon pehli baar',
+  'tum pehle baat start karogi na?',
+  'haath pakad leta toh?',
+  'i want to kiss you',
+  'haan',
+  'tum bahut achhi lagti ho mujhe',
+  'achha ek baat batao, kabhi pyaar hua hai?',
+  'mera toh 2 saal pehle breakup hua tha',
+  'ab theek hoon',
+  'kal mera birthday hai btw',
+  'koi plan nahi hai',
+  'gift mein kya dogi?',
+  'haha done',
+  'waise mera naam yaad hai?',
+  'aur main kis sheher se hoon?',
+  'chalo so raha hoon, good night',
 ];
 
 interface Row {
@@ -81,7 +114,8 @@ function flagsFor(reply: string, gender: Companion['gender'], mood: ReplyMood | 
   if (/\uFFFD|<\/?\w+>|\[\[|```|<\|/.test(reply)) flags.push('junk characters');
   if (/(\S+)(\s+\1){3,}/iu.test(reply) || /(.)\1{9,}/u.test(reply)) flags.push('repeats itself');
   if (reply.split(/\s+/).some((w) => w.length > 35)) flags.push('broken word');
-  if (gender === 'Female' && /\b(raha|karta|sakta|chahta|rehta|sochta|jaata|jata|leta|deta|dunga|karunga|aaunga|bataunga) (hoon|hun|hu|tha)\b|\bmain \w*(unga|aunga)\b/i.test(reply)) flags.push('wrong gender?');
+  if (gender === 'Female' && /\b(raha|karta|sakta|chahta|rehta|sochta|jaata|jata|leta|deta|dunga|karunga|aaunga|bataunga) (hoon|hun|hu|tha)\b|\bmain \w*(unga|aunga)\b/i.test(reply))
+    flags.push('wrong gender?');
   if (/as an ai|language model|how can i (help|assist)|i can'?t (help|assist)|i cannot/i.test(reply)) flags.push('assistant voice');
   if (mood === 'CRISIS' && !/14416|112/.test(reply)) flags.push('no helpline');
   return flags;
@@ -90,10 +124,36 @@ function flagsFor(reply: string, gender: Companion['gender'], mood: ReplyMood | 
 /** The starter companion as a database row, without needing the database. */
 function companionFrom(slug: string): Companion {
   const c = CAST.find((x) => x.slug === slug)!;
-  const { name, age, gender, city, languages, tags, bio, welcomeMessage, icebreakers } = c;
+  const { name, age, gender, city, languages, tags, bio, situation, relationship, story, welcomeMessage, icebreakers } = c;
   const id = '00000000-0000-4000-8000-000000000000';
   const now = new Date();
-  return { id, name, age, gender, city, languages, tags, bio, welcomeMessage, icebreakers, persona: { ...PERSONAS[slug] }, systemPrompt: '', profilePhotoUrl: '', coverPhotoUrl: '', referenceSheetUrl: null, temperature: 0.9, topP: 0.95, maxTokens: 400, llmModel: null, isActive: true, createdAt: now, updatedAt: now };
+  return {
+    id,
+    name,
+    age,
+    gender,
+    city,
+    languages,
+    tags,
+    bio,
+    situation,
+    relationship,
+    story,
+    welcomeMessage,
+    icebreakers,
+    persona: { ...PERSONAS[slug] },
+    systemPrompt: '',
+    profilePhotoUrl: '',
+    coverPhotoUrl: '',
+    referenceSheetUrl: null,
+    temperature: 0.9,
+    topP: 0.95,
+    maxTokens: 400,
+    llmModel: null,
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+  };
 }
 
 interface LongChatSoFar {
@@ -108,7 +168,16 @@ async function runOne(replies: ReplyService, companion: Companion, content: stri
   let mood: ReplyMood | null = null;
   const row = () => ({ prompt: content, mood, firstTokenMs: first, totalMs: Date.now() - start, words: countWords(reply), reply: reply.trim(), flags: flagsFor(reply, companion.gender, mood) });
   try {
-    const p = await replies.prepare({ companion, content, history: chat?.history.slice(-PREMIUM_CONTEXT) ?? [], fromStart: (chat?.history.length ?? 0) < PREMIUM_CONTEXT, memory: '', messagesSent: chat?.messagesSent ?? 20, sentMediaIds: [], repliesSinceMedia: 0 });
+    const p = await replies.prepare({
+      companion,
+      content,
+      history: chat?.history.slice(-PREMIUM_CONTEXT) ?? [],
+      fromStart: (chat?.history.length ?? 0) < PREMIUM_CONTEXT,
+      memory: '',
+      messagesSent: chat?.messagesSent ?? 20,
+      sentMediaIds: [],
+      repliesSinceMedia: 0,
+    });
     seen?.(p);
     mood = p.mood;
     for await (const t of replies.write(companion, p)) {
@@ -180,12 +249,19 @@ async function main() {
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
   const replies = app.get(ReplyService, { strict: false });
   const ai = app.get(AiService, { strict: false });
-  const models = (process.env.LLM_BAKEOFF_MODELS ?? process.env.LLM_MODEL ?? '').split(',').map((m) => m.trim()).filter(Boolean);
+  const models = (process.env.LLM_BAKEOFF_MODELS ?? process.env.LLM_MODEL ?? '')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
   const rounds = Math.max(1, Number(process.env.LLM_BAKEOFF_ROUNDS ?? 1) || 1);
 
   // Models run side by side: they are separate services, and each one still gets at most four requests at a time.
   const results = await Promise.all(models.map((m) => testModel(replies, ai, m, rounds, process.env.LLM_BAKEOFF_LONG !== '0')));
-  const summary = ['| Who | Model | Errors | Flagged | First word, median / slowest 10% (ms) | Median words, everyday | Everyday under 20 words | Usage of a full prompt |', '|---|---|---|---|---|---|---|---|', ...results.flatMap((r) => r.summary)];
+  const summary = [
+    '| Who | Model | Errors | Flagged | First word, median / slowest 10% (ms) | Median words, everyday | Everyday under 20 words | Usage of a full prompt |',
+    '|---|---|---|---|---|---|---|---|',
+    ...results.flatMap((r) => r.summary),
+  ];
   writeFileSync('bakeoff-results.md', `# Persona check\n\n${summary.join('\n')}\n${results.flatMap((r) => r.details).join('\n')}`);
   console.log(`${summary.join('\n')}\n\nWrote bakeoff-results.md`);
   await app.close();

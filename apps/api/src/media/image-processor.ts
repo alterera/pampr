@@ -23,16 +23,12 @@ async function assertImage(input: Buffer) {
 /** Full-quality version: auto-rotated, EXIF/GPS metadata stripped, capped at 2048px. */
 export async function processOriginal(input: Buffer): Promise<ProcessedImage> {
   await assertImage(input);
-  const buffer = await sharp(input)
-    .rotate()
-    .resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true })
-    .webp({ quality: 85 })
-    .toBuffer();
+  const buffer = await sharp(input).rotate().resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 }).toBuffer();
   return { buffer, contentType: 'image/webp' };
 }
 
 /**
- * Lightweight blurred preview for locked posts (served publicly).
+ * Lightweight blurred preview of a locked photo (served publicly).
  * Downscaled first so no recoverable detail survives.
  */
 export async function processBlurredPreview(input: Buffer): Promise<ProcessedImage> {
@@ -54,6 +50,10 @@ export async function processBlurredPreview(input: Buffer): Promise<ProcessedIma
 export async function processPhoto(input: Buffer, kind: 'profile' | 'cover'): Promise<ProcessedImage> {
   await assertImage(input);
   const size = kind === 'profile' ? { width: 512, height: 512 } : { width: 1500, height: 500 };
-  const buffer = await sharp(input).rotate().resize({ ...size, fit: 'cover' }).webp({ quality: 85 }).toBuffer();
+  const buffer = await sharp(input)
+    .rotate()
+    .resize({ ...size, fit: 'cover' })
+    .webp({ quality: 85 })
+    .toBuffer();
   return { buffer, contentType: 'image/webp' };
 }

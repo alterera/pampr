@@ -18,10 +18,10 @@ export class OverviewService {
     const week = new Date(now.getTime() - 7 * DAY_MS);
     // Today and the 29 days before it, as on the costs page.
     const month = new Date(startOfIstDay(now).getTime() - 29 * DAY_MS);
-    const { user, message, subscription, paymentOrder, report, post, companionMedia } = this.prisma;
+    const { user, message, subscription, paymentOrder, report, companionMedia } = this.prisma;
     // Premium only: the old coin orders have no subscription.
     const paid = { status: 'PAID' as const, subscriptionId: { not: null } };
-    const [total, new7d, active7d, today, last7d, active, sales, payers, reports, postsToApprove, mediaDrafts, spentInr, billing] = await Promise.all([
+    const [total, new7d, active7d, today, last7d, active, sales, payers, reports, mediaDrafts, spentInr, billing] = await Promise.all([
       user.count(),
       user.count({ where: { createdAt: { gte: week } } }),
       user.count({ where: { chatSessions: { some: { messages: { some: { role: 'USER', createdAt: { gte: week } } } } } } }),
@@ -31,7 +31,6 @@ export class OverviewService {
       paymentOrder.aggregate({ where: { ...paid, createdAt: { gte: month } }, _count: true, _sum: { amountPaise: true } }),
       paymentOrder.groupBy({ by: ['userId'], where: paid }),
       report.count({ where: { resolvedAt: null } }),
-      post.count({ where: { isApproved: false } }),
       companionMedia.count({ where: { isLive: false, status: 'READY' } }),
       this.costs.spent({ paidBy: 'FREE', since: startOfIstDay(now) }),
       this.prisma.billingSettings.findUniqueOrThrow({ where: { id: 1 }, select: { freeDailyBudgetInr: true } }),
@@ -40,7 +39,7 @@ export class OverviewService {
       users: { total, new7d, active7d },
       messages: { today, last7d },
       premium: { active: active.length, sales30d: sales._count, revenue30dInr: Math.round((sales._sum.amountPaise ?? 0) / 100), payingUsers: payers.length },
-      todo: { reports, postsToApprove, mediaDrafts },
+      todo: { reports, mediaDrafts },
       freeBudget: { spentInr, budgetInr: billing.freeDailyBudgetInr },
     };
   }

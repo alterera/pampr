@@ -12,7 +12,6 @@ import { Members } from '@/components/admin/members';
 import { AdminNav } from '@/components/admin/nav';
 import { Overview } from '@/components/admin/overview';
 import { hrefOf, SECTIONS, type Place, type Section } from '@/components/admin/place';
-import { Calendar } from '@/components/admin/posts';
 import { PlansAndLimits } from '@/components/admin/pricing';
 import { Reports } from '@/components/admin/reports';
 import { TestChat } from '@/components/admin/test-chat';
@@ -24,9 +23,8 @@ import { Button, ButtonLink, Empty, Notice, PageTitle } from '@/components/ui';
 const PAGE: Record<Section, { title: string; sub: string }> = {
   overview: { title: 'Overview', sub: 'How Pampr is doing, and what needs you.' },
   companions: { title: 'Companions', sub: 'Who they are and how they talk.' },
-  media: { title: 'Chat media', sub: 'The photos and videos each companion can send in chat.' },
+  media: { title: 'Photos and videos', sub: 'What each companion sends in chat, and what everyone sees on their profile.' },
   test: { title: 'Test chat', sub: 'Talk to a companion the way people do, or compare two models.' },
-  calendar: { title: 'Calendar', sub: 'A week of posts from everyone. Draft it, read it, approve it.' },
   costs: { title: 'Costs and profit', sub: 'What comes in, what AI costs, and what is left.' },
   plans: { title: 'Plans and limits', sub: 'What Premium costs, and what everyone gets.' },
   codes: { title: 'Promo codes', sub: 'Discounts on one purchase. A bigger discount includes less.' },
@@ -107,7 +105,6 @@ export function Admin() {
           {picksOne && companions && !selected && <Empty title="Who?">Pick a companion above.</Empty>}
           {section === 'media' && selected && <MediaLibrary companion={selected} onChanged={load} />}
           {section === 'test' && selected && <TestChat companion={selected} compare />}
-          {section === 'calendar' && companions && <Calendar companions={companions} />}
           {section === 'costs' && <Costs view={view} onView={(v) => go({ section, view: v })} />}
           {section === 'plans' && <PlansAndLimits />}
           {section === 'codes' && <PromoCodes />}

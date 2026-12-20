@@ -1,6 +1,6 @@
 'use client';
 
-import { Compass, Crown, Home, MessageCircle, Shield, User, type LucideIcon } from 'lucide-react';
+import { Crown, Home, Images, MessageCircle, Shield, User, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { use, useEffect, useRef, type ReactNode } from 'react';
@@ -10,9 +10,9 @@ import { Button, Empty, FullPageSpinner } from './ui';
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/', label: 'Home', icon: Home },
-  { href: '/explore', label: 'Explore', icon: Compass },
   { href: '/chats', label: 'Chats', icon: MessageCircle },
-  { href: '/settings', label: 'You', icon: User },
+  { href: '/photos', label: 'My photos', icon: Images },
+  { href: '/settings', label: 'Profile', icon: User },
 ];
 const REFRESH_AFTER_MS = 30_000;
 

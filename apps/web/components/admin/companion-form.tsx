@@ -17,6 +17,9 @@ const blank = {
   languages: ['Hinglish', 'Hindi', 'English'],
   tags: [] as string[],
   bio: '',
+  situation: '',
+  relationship: '',
+  story: '',
   welcomeMessage: '',
   icebreakers: ['', '', ''],
   temperature: 0.9,
@@ -36,6 +39,9 @@ const valuesOf = (c: AdminCompanion): Values => ({
   languages: c.languages,
   tags: c.tags,
   bio: c.bio,
+  situation: c.situation,
+  relationship: c.relationship,
+  story: c.story,
   welcomeMessage: c.welcomeMessage,
   icebreakers: [...c.icebreakers, '', '', ''].slice(0, 3),
   temperature: c.temperature,
@@ -124,7 +130,7 @@ export function CompanionProfileForm({ existing, onSaved }: { existing?: AdminCo
           <div className="flex flex-col gap-1.5">
             <span className="text-[0.9375rem] font-medium text-fg">Moods</span>
             <Moods value={f.categoryIds} onChange={(v) => set('categoryIds', v)} />
-            <span className="text-sm">The filters people tap in Explore.</span>
+            <span className="text-sm">The filters people tap on Home.</span>
           </div>
           <div className="flex items-center justify-between gap-4 sm:col-span-2">
             <p>
@@ -139,16 +145,52 @@ export function CompanionProfileForm({ existing, onSaved }: { existing?: AdminCo
         <Card title="Personality, in short" hint="Enough to start talking. You can fill in the rest right after.">
           <div className="flex flex-col gap-5">
             <Field label="Who they are">
-              <textarea className={input} rows={3} required maxLength={600} value={core} onChange={(e) => setCore(e.target.value)} placeholder="Confident, quick, a terrible tease. Goes soft when someone is honest." />
+              <textarea
+                className={input}
+                rows={3}
+                required
+                maxLength={600}
+                value={core}
+                onChange={(e) => setCore(e.target.value)}
+                placeholder="Confident, quick, a terrible tease. Goes soft when someone is honest."
+              />
             </Field>
             <Field label="How they text">
-              <textarea className={input} rows={2} required maxLength={600} value={speech} onChange={(e) => setSpeech(e.target.value)} placeholder="Short Hinglish lines, dares, an emoji now and then." />
+              <textarea
+                className={input}
+                rows={2}
+                required
+                maxLength={600}
+                value={speech}
+                onChange={(e) => setSpeech(e.target.value)}
+                placeholder="Short Hinglish lines, dares, an emoji now and then."
+              />
             </Field>
           </div>
         </Card>
       )}
 
-      <Card title="First words" hint="What people see before anyone has written.">
+      <Card title="Their story with you" hint="Written to the person reading it: “you” is them. The companion knows all of this too.">
+        <div className="flex flex-col gap-5">
+          <Field label="Right now" hint="One line on their card: where you two are as the chat starts.">
+            <input
+              className={input}
+              maxLength={120}
+              value={f.situation}
+              onChange={(e) => set('situation', e.target.value)}
+              placeholder="You’re home late again, and her door across the landing is open."
+            />
+          </Field>
+          <Field label="Who they are to you">
+            <input className={input} maxLength={80} value={f.relationship} onChange={(e) => set('relationship', e.target.value)} placeholder="The neighbour across the landing" />
+          </Field>
+          <Field label="How you met" hint="Three or four sentences, on their profile and at the top of the chat.">
+            <textarea className={input} rows={4} maxLength={600} value={f.story} onChange={(e) => set('story', e.target.value)} />
+          </Field>
+        </div>
+      </Card>
+
+      <Card title="First words" hint="What people see before anyone has written. It should follow from the story.">
         <div className="flex flex-col gap-5">
           <Field label="Their opening message">
             <textarea className={input} rows={2} required maxLength={1000} value={f.welcomeMessage} onChange={(e) => set('welcomeMessage', e.target.value)} />
@@ -163,7 +205,12 @@ export function CompanionProfileForm({ existing, onSaved }: { existing?: AdminCo
                 maxLength={120}
                 aria-label={`Quick answer ${i + 1}`}
                 value={line}
-                onChange={(e) => set('icebreakers', f.icebreakers.map((x, j) => (j === i ? e.target.value : x)))}
+                onChange={(e) =>
+                  set(
+                    'icebreakers',
+                    f.icebreakers.map((x, j) => (j === i ? e.target.value : x)),
+                  )
+                }
               />
             ))}
           </fieldset>
@@ -258,7 +305,7 @@ export function PhotoUploader({ companion, onSaved }: { companion: AdminCompanio
 
   const urls = { profile: companion.profilePhotoUrl, cover: companion.coverPhotoUrl, reference: companion.referenceSheetUrl };
   return (
-    <Card title="Photos" hint="The photos they send in chat are in Chat media.">
+    <Card title="Photos" hint="The ones on their profile and in chat are under Photos and videos.">
       <div className="grid gap-5 sm:grid-cols-3">
         {PHOTOS.map(({ kind, label, hint }) => (
           <label key={kind} className="flex cursor-pointer flex-col gap-1">

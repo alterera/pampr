@@ -27,6 +27,14 @@ describe('MediaTagFilter', () => {
     expect(stripMediaTags('ok [send: M3]').codes).toEqual(['m3']);
   });
 
+  it('removes copies of the note about a sent photo, however it arrives', () => {
+    expect(stripMediaTags('[photo: cross-legged on a yoga mat, morning sun]').text).toBe('');
+    expect(stripMediaTags('Lo. [sent a photo: on the balcony with my camera, wind in my hair] Happy?').text).toBe('Lo.  Happy?');
+    expect(streamed(['Dekho [se', 'nt a vid', 'eo: dancing in the kitchen at ', 'two in the morning', '] bas']).out).toBe('Dekho  bas');
+    expect(streamed(['Dekho [photo: never clo', 'sed']).out).toBe('Dekho ');
+    expect(stripMediaTags('[photographer mode on]').text).toBe('[photographer mode on]');
+  });
+
   it('keeps ordinary bracketed text', () => {
     expect(streamed(['I am [', 'smiling] now']).out).toBe('I am [smiling] now');
     expect(stripMediaTags('[[not a tag]]').text).toBe('[[not a tag]]');

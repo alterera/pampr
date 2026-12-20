@@ -22,6 +22,7 @@ export interface MediaPatch {
   caption?: string;
   tags?: string[];
   isLive?: boolean;
+  onProfile?: boolean;
 }
 
 const withCounts = { _count: { select: { unlocks: true, messages: true } } } as const;
@@ -87,8 +88,13 @@ export class MediaLibraryService {
     return this.view(row.id);
   }
 
-  async update(id: string, patch: MediaPatch) {
+  async update(id: string, { onProfile, ...patch }: MediaPatch) {
     const row = await this.find(id);
+    const shown = onProfile ?? row.publicUrl !== null;
+    if (shown && (patch.tags ?? row.tags).some((t) => t.toLowerCase() === 'explicit')) {
+      throw new AppError('EXPLICIT_ON_PROFILE', 'Explicit photos stay in chat. Take it off the profile first, or remove the tag.', HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+    if (shown && row.status !== 'READY') throw new AppError('MEDIA_NOT_READY', 'Only finished media can go on the profile.', HttpStatus.UNPROCESSABLE_ENTITY);
     if (patch.isLive && row.status !== 'READY') {
       throw new AppError('MEDIA_NOT_READY', 'Only finished media can go live.', HttpStatus.UNPROCESSABLE_ENTITY);
     }
@@ -96,7 +102,31 @@ export class MediaLibraryService {
       throw new AppError('CAPTION_REQUIRED', 'Add a caption first: the companion picks media by what the caption says.', HttpStatus.UNPROCESSABLE_ENTITY);
     }
     await this.prisma.companionMedia.update({ where: { id }, data: patch });
+    if (shown !== (row.publicUrl !== null)) await (shown ? this.show(row) : this.hide(row));
     return this.view(id);
+  }
+
+  /** On the profile: a public copy of the file. The private original stays. */
+  private async show(row: CompanionMedia) {
+    const file = await this.storage.read({ privatePath: row.privatePath! });
+    const ext = VIDEO_TYPES[file.contentType] ?? 'webp';
+    // A new name every time, because public files are cached for a year.
+    const publicUrl = await this.storage.uploadPublic(`companions/${row.companionId}/media/${row.id}-open-${randomUUID().slice(0, 8)}.${ext}`, file.buffer, file.contentType);
+    await this.prisma.companionMedia.update({ where: { id: row.id }, data: { publicUrl } });
+  }
+
+  /** Back to chat only. Items that began as a free post have no private original yet, so they get one first. */
+  private async hide(row: CompanionMedia) {
+    let stored: { privatePath?: string; previewUrl?: string } = {};
+    if (!row.privatePath) {
+      const file = await this.storage.read({ publicUrl: row.publicUrl! });
+      stored =
+        row.type === 'IMAGE'
+          ? await this.gen.storeImage(row.companionId, row.id, file.buffer)
+          : { privatePath: await this.storage.uploadPrivate(`companions/${row.companionId}/media/${row.id}.${VIDEO_TYPES[file.contentType] ?? 'mp4'}`, file.buffer, file.contentType) };
+    }
+    await this.prisma.companionMedia.update({ where: { id: row.id }, data: { ...stored, publicUrl: null } });
+    await this.storage.remove({ publicUrls: [row.publicUrl!] }).catch(() => undefined);
   }
 
   /** Hard delete, unless a user has opened it with a free try: then it's only taken offline so they keep access. */
@@ -108,9 +138,7 @@ export class MediaLibraryService {
       return { deleted: false, archived: true };
     }
     await this.prisma.companionMedia.delete({ where: { id } });
-    await this.storage
-      .remove({ privatePaths: row.privatePath ? [row.privatePath] : [], publicUrls: row.previewUrl ? [row.previewUrl] : [] })
-      .catch(() => undefined);
+    await this.storage.remove({ privatePaths: row.privatePath ? [row.privatePath] : [], publicUrls: [row.previewUrl, row.publicUrl].filter((u) => u !== null) }).catch(() => undefined);
     return { deleted: true, archived: false };
   }
 

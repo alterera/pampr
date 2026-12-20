@@ -54,7 +54,7 @@ describe('director', () => {
 });
 
 describe('personas', () => {
-  const companion = { id: 'x', name: 'Aanya', age: 24, gender: 'Female', city: 'Pune', languages: ['Hinglish'], systemPrompt: 'OLD PROMPT', persona: null };
+  const companion = { id: 'x', name: 'Aanya', age: 24, gender: 'Female', city: 'Pune', languages: ['Hinglish'], systemPrompt: 'OLD PROMPT', persona: null, situation: '', story: '', relationship: '' };
   it('the starter personalities are valid, and their own examples fit the length they ask for', () => {
     for (const p of Object.values(PERSONAS)) {
       expect(personaSchema.safeParse(p).success).toBe(true);

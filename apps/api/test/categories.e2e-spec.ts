@@ -22,7 +22,7 @@ interface Cat {
   isActive?: boolean;
 }
 
-describe('Categories: the filters on Explore', () => {
+describe('Categories: the filters on Home', () => {
   let ctx: Awaited<ReturnType<typeof createTestApp>>;
   let adminToken: string;
   let cats: Record<string, Cat>;
@@ -51,20 +51,40 @@ describe('Categories: the filters on Explore', () => {
     const id = created.body.data.id as string;
     expect(created.body.data.categoryIds.sort()).toEqual([cats.caring.id, cats.flirty.id].sort());
 
-    const updated = await http().patch(`/admin/companions/${id}`).set(auth(adminToken)).send({ categoryIds: [cats.bold.id] }).expect(200);
+    const updated = await http()
+      .patch(`/admin/companions/${id}`)
+      .set(auth(adminToken))
+      .send({ categoryIds: [cats.bold.id] })
+      .expect(200);
     expect(updated.body.data.categoryIds).toEqual([cats.bold.id]);
 
     // Updating other fields leaves categories untouched.
     const renamed = await http().patch(`/admin/companions/${id}`).set(auth(adminToken)).send({ bio: 'new bio' }).expect(200);
     expect(renamed.body.data.categoryIds).toEqual([cats.bold.id]);
 
-    await http().patch(`/admin/companions/${id}`).set(auth(adminToken)).send({ categoryIds: [randomUUID()] }).expect(422);
+    await http()
+      .patch(`/admin/companions/${id}`)
+      .set(auth(adminToken))
+      .send({ categoryIds: [randomUUID()] })
+      .expect(422);
     expect((await http().get(`/admin/companions/${id}`).set(auth(adminToken)).expect(200)).body.data.categoryIds).toEqual([cats.bold.id]);
   });
 
   it('public API: cards carry categories, ?category= filters, counts ignore inactive companions', async () => {
-    const a = (await http().post('/admin/companions').set(auth(adminToken)).send({ ...base, name: 'Cat Meera', categoryIds: [cats.night.id] }).expect(201)).body.data;
-    const hidden = (await http().post('/admin/companions').set(auth(adminToken)).send({ ...base, name: 'Cat Hidden', isActive: false, categoryIds: [cats.night.id] }).expect(201)).body.data;
+    const a = (
+      await http()
+        .post('/admin/companions')
+        .set(auth(adminToken))
+        .send({ ...base, name: 'Cat Meera', categoryIds: [cats.night.id] })
+        .expect(201)
+    ).body.data;
+    const hidden = (
+      await http()
+        .post('/admin/companions')
+        .set(auth(adminToken))
+        .send({ ...base, name: 'Cat Hidden', isActive: false, categoryIds: [cats.night.id] })
+        .expect(201)
+    ).body.data;
 
     const nightOwls = (await http().get('/companions?category=night').expect(200)).body.data as { id: string; categories: { slug: string }[] }[];
     expect(nightOwls.map((c) => c.id)).toEqual([a.id]);
@@ -84,7 +104,11 @@ describe('Categories: the filters on Explore', () => {
 
   it('inactive categories disappear from pills, filters and cards', async () => {
     const c = (await http().post('/admin/categories').set(auth(adminToken)).send({ name: 'Temp', slug: 'temp' }).expect(201)).body.data as Cat;
-    await http().post('/admin/companions').set(auth(adminToken)).send({ ...base, name: 'Cat Temp', categoryIds: [c.id] }).expect(201);
+    await http()
+      .post('/admin/companions')
+      .set(auth(adminToken))
+      .send({ ...base, name: 'Cat Temp', categoryIds: [c.id] })
+      .expect(201);
     expect((await http().get('/companions?category=temp').expect(200)).body.data).toHaveLength(1);
 
     await http().patch(`/admin/categories/${c.id}`).set(auth(adminToken)).send({ isActive: false }).expect(200);

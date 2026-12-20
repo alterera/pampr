@@ -26,9 +26,8 @@ const GROUPS: Group[] = [
     icon: Users,
     items: [
       { section: 'companions', label: 'Everyone' },
-      { section: 'media', label: 'Chat media', count: (t) => t.mediaDrafts },
+      { section: 'media', label: 'Photos and videos', count: (t) => t.mediaDrafts },
       { section: 'test', label: 'Test chat' },
-      { section: 'calendar', label: 'Calendar', count: (t) => t.postsToApprove },
     ],
   },
   {
@@ -118,7 +117,9 @@ export function AdminNav(props: NavProps) {
         </div>
       </dialog>
 
-      <aside className={`sticky top-0 hidden h-dvh shrink-0 flex-col gap-4 overflow-hidden border-r border-rule px-3 py-4 transition-[width] duration-200 ease-cut lg:flex ${folded ? 'w-[4.5rem]' : 'w-64'}`}>
+      <aside
+        className={`sticky top-0 hidden h-dvh shrink-0 flex-col gap-4 overflow-hidden border-r border-rule px-3 py-4 transition-[width] duration-200 ease-cut lg:flex ${folded ? 'w-[4.5rem]' : 'w-64'}`}
+      >
         <div className="flex h-11 items-center">
           {!folded && (
             <span className="flex-1 pl-3">
