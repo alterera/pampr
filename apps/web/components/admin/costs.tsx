@@ -135,7 +135,7 @@ function Details({ d }: { d: AdminCosts }) {
           <p>Nothing in this period.</p>
         )}
       </Card>
-      <Card title="One purchase of each plan" hint="“All messages” is what someone costs who sends every message, every day.">
+      <Card title="One purchase of each plan" hint="“All messages” is what someone costs who uses every message in the plan.">
         <DataTable
           head={['Plan', 'Price', 'Received', 'All messages', 'AI budget', 'You keep at least']}
           rows={d.plans.map((p) => [p.label, inr(p.priceInr), money(p.receivedInr), money(p.allMessagesInr), money(p.aiBudgetInr), money(p.receivedInr - p.aiBudgetInr)])}
@@ -150,7 +150,7 @@ function Details({ d }: { d: AdminCosts }) {
 
 const ASSUMED: { key: Exclude<keyof CostSettings, 'freeDailyBudgetInr'>; label: string; hint: string }[] = [
   { key: 'usdInr', label: 'Rupees for a dollar', hint: 'The AI is billed in dollars.' },
-  { key: 'messageCostInr', label: 'One message (₹)', hint: 'Decides how many messages a promo code includes.' },
+  { key: 'messageCostInr', label: 'One message (₹)', hint: 'Checks that each plan and promo code covers its messages.' },
   { key: 'gstPct', label: 'GST (%)', hint: 'Included in your prices.' },
   { key: 'feePct', label: 'Payment fee (%)', hint: 'What Cashfree takes, before GST.' },
 ];

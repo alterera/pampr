@@ -42,7 +42,7 @@ function Conversation({ id }: { id: string }) {
   const scroller = useRef<HTMLDivElement>(null);
   const quote = reply?.companionId === id ? reply.post : null;
   const premium = !!me?.premium;
-  const { remaining, limit, resetsAt } = me!.messages;
+  const { remaining, limit, resetsAt, includedLeft } = me!.messages;
 
   useEffect(() => {
     call<ChatView>(`/chat/${id}`)
@@ -95,8 +95,7 @@ function Conversation({ id }: { id: string }) {
     if (!premium && remaining < 1) return openPremium(`That’s your ${limit} free messages for today.`);
     const mine: Msg = { key: nextKey(), mine: true, text: content, at: new Date().toISOString(), replyTo };
     const key = nextKey();
-    const upsert = (make: (old: Msg | undefined) => Msg) =>
-      setMsgs((all) => (all.some((m) => m.key === key) ? all.map((m) => (m.key === key ? make(m) : m)) : [...all, make(undefined)]));
+    const upsert = (make: (old: Msg | undefined) => Msg) => setMsgs((all) => (all.some((m) => m.key === key) ? all.map((m) => (m.key === key ? make(m) : m)) : [...all, make(undefined)]));
     const fail = (message: string) => setMsgs((all) => all.filter((m) => m.key !== key).map((m) => (m.key === mine.key ? { ...m, failed: message } : m)));
 
     setMsgs((all) => [...all, mine]);
@@ -194,13 +193,7 @@ function Conversation({ id }: { id: string }) {
           <span className="truncate text-[1.0625rem] font-medium text-fg">{c.name}</span>
           <AiTag />
         </Link>
-        <button
-          type="button"
-          onClick={() => report({ companionId: c.id, messageId: lastTheirs?.id, what: 'this chat' })}
-          aria-label="Report this chat"
-          title="Report"
-          className="icon-btn text-muted"
-        >
+        <button type="button" onClick={() => report({ companionId: c.id, messageId: lastTheirs?.id, what: 'this chat' })} aria-label="Report this chat" title="Report" className="icon-btn text-muted">
           <Flag className="size-5" strokeWidth={1.8} />
         </button>
       </header>
@@ -273,19 +266,29 @@ function Conversation({ id }: { id: string }) {
         {out ? (
           <div className="flex flex-col items-center gap-4 rounded-[1.75rem] bg-card p-5 text-center sm:flex-row sm:text-left">
             <p className="flex-1 text-fg">
-              {premium
-                ? `You two have talked a lot today. ${c.name} is back at ${clock(resetsAt)}.`
-                : `That’s your ${limit} free messages for today. More at ${clock(resetsAt)}, or keep going now.`}
+              {includedLeft === 0
+                ? `You’ve used all the messages in your Premium. ${limit} more at ${clock(resetsAt)}, or add time and keep going now.`
+                : premium
+                  ? `You two have talked a lot today. ${c.name} is back at ${clock(resetsAt)}.`
+                  : `That’s your ${limit} free messages for today. More at ${clock(resetsAt)}, or keep going now.`}
             </p>
-            {!premium && <Button onClick={() => openPremium(`Keep talking to ${c.name}`)}>Keep going</Button>}
+            {(!premium || includedLeft === 0) && <Button onClick={() => openPremium(`Keep talking to ${c.name}`)}>Keep going</Button>}
           </div>
         ) : (
           <>
+            {premium && includedLeft !== null && (
+              <p className="text-center text-sm">
+                {includedLeft ? `${includedLeft.toLocaleString('en-IN')} messages left in your Premium.` : `Your Premium messages are used up. ${remaining} left today.`}{' '}
+                <button type="button" onClick={() => openPremium('Add more time')} className="inline-link cursor-pointer">
+                  Add more
+                </button>
+              </p>
+            )}
             {!premium && remaining < SHOW_LEFT_BELOW && (
               <p className="text-center text-sm">
                 {remaining} free {remaining === 1 ? 'message' : 'messages'} left today.{' '}
                 <button type="button" onClick={() => openPremium()} className="inline-link cursor-pointer">
-                  Get more
+                  Go unlimited
                 </button>
               </p>
             )}

@@ -20,7 +20,10 @@ export interface LimitSettings {
   companionsWriteFirst: boolean;
 }
 
-/** What a user may do right now: daily messages, and free tries of chat media. */
+/** Premium hears how many messages are left once it is this share of the total. */
+const SHOW_LEFT_BELOW = 0.2;
+
+/** What a user may do right now: messages, and free tries of chat media. */
 @Injectable()
 export class EntitlementsService {
   constructor(
@@ -45,10 +48,19 @@ export class EntitlementsService {
     return this.settings();
   }
 
-  /** Messages sent today, out of what the user may send. The first day of chatting has its own limit. */
+  /**
+   * Messages sent today, out of what the user may send today. Free users have a number a day, and more on their first.
+   * Premium has a total for the whole purchase; `includedLeft` says what is left of it once that gets low.
+   */
   async messageAllowance(userId: string, premium?: boolean) {
-    const { limit, used, resetsAt } = await this.today(userId, premium);
-    return { limit, used, remaining: Math.max(0, limit - used), resetsAt };
+    const { limit, used, resetsAt, left, included } = await this.today(userId, premium);
+    return {
+      limit,
+      used,
+      remaining: Math.max(0, Math.min(limit - used, left || Infinity)),
+      resetsAt,
+      includedLeft: left !== null && left <= included * SHOW_LEFT_BELOW ? left : null,
+    };
   }
 
   /**
@@ -67,16 +79,20 @@ export class EntitlementsService {
   private async today(userId: string, premium?: boolean) {
     const today = startOfIstDay();
     const mine = { role: 'USER' as const, session: { userId } };
-    const [s, isPremium, used, earlier] = await Promise.all([
+    const [s, live, sentToday, earlier] = await Promise.all([
       this.settings(),
-      premium ?? this.subs.isPremium(userId),
+      premium === false ? null : this.subs.findLive(userId),
       this.prisma.message.count({ where: { ...mine, createdAt: { gte: today } } }),
       this.prisma.message.findFirst({ where: { ...mine, createdAt: { lt: today } }, select: { id: true } }),
     ]);
-    // A purchase that used up its budget goes on with the free number of messages until it ends.
-    const spent = isPremium && !(await this.hasBudget(userId, true));
-    const limit = spent ? Math.min(s.freeDailyMessages, s.premiumDailyMessages) : isPremium ? s.premiumDailyMessages : earlier ? s.freeDailyMessages : s.freeFirstDayMessages;
-    return { limit, used, spent, resetsAt: new Date(today.getTime() + DAY_MS) };
+    const resetsAt = new Date(today.getTime() + DAY_MS);
+    if (!live) return { limit: earlier ? s.freeDailyMessages : s.freeFirstDayMessages, used: sentToday, left: null, included: 0, resetsAt };
+
+    const [sent, budget] = await Promise.all([this.subs.messagesSent(live), this.hasBudget(userId, true)]);
+    const left = budget ? Math.max(0, live.messages - sent) : 0;
+    if (left) return { limit: s.premiumDailyMessages, used: sentToday, left, included: live.messages, resetsAt };
+    // Used up: on with the free number a day until it ends. Only messages after that point count towards it.
+    return { limit: s.freeDailyMessages, used: budget ? Math.min(sentToday, sent - live.messages) : sentToday, left, included: live.messages, resetsAt };
   }
 
   /** Throws when today's messages are used up: 402 for free users, 429 with Premium. */
@@ -86,8 +102,8 @@ export class EntitlementsService {
       if (premium || (await this.hasBudget(userId, false))) return;
       throw new PremiumRequiredError('Free chat is full for today. It opens again at midnight, or go Premium to keep talking now.');
     }
-    if (a.spent) {
-      throw new AppError('FAIR_USE_LIMIT', `You’ve used all the messages this Premium includes, so you have ${a.limit} a day until it ends. Buying more time adds new ones.`, HttpStatus.TOO_MANY_REQUESTS);
+    if (a.left === 0) {
+      throw new AppError('FAIR_USE_LIMIT', `You’ve used all the messages in this Premium, so you have ${a.limit} a day until it ends. Adding time brings new ones.`, HttpStatus.TOO_MANY_REQUESTS);
     }
     if (premium) {
       throw new AppError('FAIR_USE_LIMIT', `You’ve sent ${a.limit} messages today, which is the limit for one day. It resets at midnight.`, HttpStatus.TOO_MANY_REQUESTS);

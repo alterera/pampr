@@ -33,10 +33,10 @@ export function PlansAndLimits() {
       {error && <Notice>{error}</Notice>}
       {!plans && !error && <div className="wait h-64" />}
       {plans && (
-        <Card title="Premium prices" hint="Each price has to cover its AI budget, which is under Costs and profit.">
+        <Card title="Premium plans" hint="Shown as unlimited chat, with the number of messages as the fair-use limit. The price has to cover them: see Budgets under Costs and profit.">
           <ul className="flex flex-col divide-y divide-rule">
             {plans.map((p) => (
-              <PlanRow key={`${p.code}-${p.priceInr}-${p.badge}-${p.isActive}`} plan={p} onSaved={load} />
+              <PlanRow key={`${p.code}-${p.priceInr}-${p.messages}-${p.badge}-${p.isActive}`} plan={p} onSaved={load} />
             ))}
           </ul>
         </Card>
@@ -49,19 +49,22 @@ export function PlansAndLimits() {
 function PlanRow({ plan, onSaved }: { plan: SubscriptionPlan; onSaved: () => Promise<void> }) {
   const { call } = useApp();
   const [price, setPrice] = useState(String(plan.priceInr));
+  const [messages, setMessages] = useState(String(plan.messages));
   const [badge, setBadge] = useState(plan.badge ?? '');
   const [active, setActive] = useState(plan.isActive);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const n = Number(price);
-  const valid = Number.isInteger(n) && n >= 1;
-  const dirty = n !== plan.priceInr || badge !== (plan.badge ?? '') || active !== plan.isActive;
+  const total = Number(messages);
+  const whole = (x: number) => Number.isInteger(x) && x >= 1;
+  const valid = whole(n) && whole(total);
+  const dirty = n !== plan.priceInr || total !== plan.messages || badge !== (plan.badge ?? '') || active !== plan.isActive;
 
   async function save() {
     setSaving(true);
     setError(null);
     try {
-      await call(`/admin/plans/${plan.code}`, { method: 'PATCH', body: { priceInr: n, badge: badge || null, isActive: active } });
+      await call(`/admin/plans/${plan.code}`, { method: 'PATCH', body: { priceInr: n, messages: total, badge: badge || null, isActive: active } });
       await onSaved();
     } catch (e) {
       setError(errMsg(e));
@@ -71,7 +74,7 @@ function PlanRow({ plan, onSaved }: { plan: SubscriptionPlan; onSaved: () => Pro
   }
 
   return (
-    <li className="grid grid-cols-2 items-end gap-x-3 gap-y-4 py-5 first:pt-0 last:pb-0 lg:grid-cols-[1.3fr_1fr_1.3fr_auto_auto]">
+    <li className="grid grid-cols-2 items-end gap-x-3 gap-y-4 py-5 first:pt-0 last:pb-0 lg:grid-cols-[1.2fr_1fr_1fr_1.3fr_auto_auto]">
       <p className="col-span-2 lg:col-span-1 lg:pb-2">
         <span className="block font-medium text-fg">{plan.label}</span>
         <span className="text-sm">
@@ -79,7 +82,10 @@ function PlanRow({ plan, onSaved }: { plan: SubscriptionPlan; onSaved: () => Pro
         </span>
       </p>
       <Field label="Price (₹)">
-        <input className={input} type="number" min={1} aria-label={`${plan.label} price`} aria-invalid={!valid} value={price} onChange={(e) => setPrice(e.target.value)} />
+        <input className={input} type="number" min={1} aria-label={`${plan.label} price`} aria-invalid={!whole(n)} value={price} onChange={(e) => setPrice(e.target.value)} />
+      </Field>
+      <Field label="Messages">
+        <input className={input} type="number" min={1} aria-label={`${plan.label} messages`} aria-invalid={!whole(total)} value={messages} onChange={(e) => setMessages(e.target.value)} />
       </Field>
       <Field label="Badge">
         <input className={input} aria-label={`${plan.label} badge`} value={badge} maxLength={24} placeholder="None" onChange={(e) => setBadge(e.target.value)} />
@@ -103,7 +109,7 @@ function PlanRow({ plan, onSaved }: { plan: SubscriptionPlan; onSaved: () => Pro
 const LIMITS: { key: Exclude<keyof LimitSettings, 'companionsWriteFirst'>; label: string; hint: string }[] = [
   { key: 'freeFirstDayMessages', label: 'Free messages, first day', hint: 'Enough to see if they click.' },
   { key: 'freeDailyMessages', label: 'Free messages, every day after', hint: 'New ones at midnight, Indian time.' },
-  { key: 'premiumDailyMessages', label: 'Premium messages a day', hint: 'Shown to people before they pay. Keep it covered by every plan’s AI budget.' },
+  { key: 'premiumDailyMessages', label: 'Premium, most in one day', hint: 'Only there to stop bots. People use their messages on any day.' },
   { key: 'freeMediaTrial', label: 'Free chat photos to try', hint: 'Once per person.' },
 ];
 

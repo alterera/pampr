@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { AiService, AiUnavailableError, type ChatMessage } from '../src/ai/ai.service.js';
 import type { AiUsage } from '../src/ai/usage.js';
+import { SubscriptionsService } from '../src/subscriptions/subscriptions.service.js';
 import { startOfIstDay } from '../src/subscriptions/entitlements.service.js';
 import { createTestApp, signToken, TEST_ADMIN_EMAIL } from './helpers/test-app.js';
 
@@ -231,7 +232,7 @@ describe('Chat: streaming replies, daily limits', () => {
     await http().post('/admin/subscriptions/grant').set(auth(adminToken)).send({ email: `${id}@test.pampr`, planCode: 'd7' }).expect(201);
     await seedMessages(id, 40, new Date());
     await send(token).expect(200);
-    await seedMessages(id, 259, new Date());
+    await seedMessages(id, 459, new Date());
     expect((await post(token).expect(429)).body.error.code).toBe('FAIR_USE_LIMIT');
   });
 
@@ -330,17 +331,17 @@ describe('Chat: streaming replies, daily limits', () => {
     it('Premium that used up its AI budget drops to the free number of messages, and says so', async () => {
       const { id, token } = await newUser();
       await buy(id);
-      expect((await me(token)).messages.limit).toBe(100);
+      expect((await me(token)).messages.limit).toBe(500);
 
       // Costs from before the purchase don't count against it.
       await ctx.prisma.aiCost.create({ data: { kind: 'REPLY', paidBy: 'PREMIUM', userId: id, model: 'm', costMicros: 500e6, createdAt: new Date(Date.now() - 86_400_000) } });
       await send(token).expect(200);
-      expect((await me(token)).messages).toMatchObject({ limit: 100, used: 1 });
+      expect((await me(token)).messages).toMatchObject({ limit: 500, used: 1, includedLeft: null });
 
       ai.costUsd = 0.8; // ₹72, over the ₹70 of the 7-day plan
       const events = parseSse((await send(token).expect(200)).body as string);
       ai.costUsd = 0.0004;
-      expect(events.at(-1)!.data.allowance).toMatchObject({ limit: 10, used: 2 });
+      expect(events.at(-1)!.data.allowance).toMatchObject({ limit: 10, used: 2, includedLeft: 0 });
       await seedMessages(id, 8, new Date());
       const res = await post(token).expect(429);
       expect(res.body.error).toMatchObject({ code: 'FAIR_USE_LIMIT' });
@@ -348,6 +349,34 @@ describe('Chat: streaming replies, daily limits', () => {
 
       await ctx.prisma.subscription.updateMany({ where: { userId: id }, data: { aiBudgetInr: { increment: 70 } } });
       await send(token).expect(200); // more budget, normal limit again
+    });
+
+    it('Premium messages can all go in one day, then the free number starts, and more time brings new ones', async () => {
+      const { id, token } = await newUser();
+      await buy(id);
+      const included = (messages: number) => ctx.prisma.subscription.updateMany({ where: { userId: id, status: 'ACTIVE' }, data: { messages } });
+      await included(60);
+      await seedMessages(id, 47, new Date());
+      expect((await me(token)).messages).toMatchObject({ limit: 500, remaining: 13, includedLeft: null });
+      await send(token).expect(200);
+      expect((await me(token)).messages).toMatchObject({ remaining: 12, includedLeft: 12 }); // a fifth is left
+
+      await seedMessages(id, 12, new Date());
+      expect((await me(token)).messages).toMatchObject({ limit: 10, used: 0, remaining: 10, includedLeft: 0 }); // not locked out until midnight
+      await seedMessages(id, 10, new Date());
+      expect((await post(token).expect(429)).body.error.message).toContain('10 a day until it ends');
+
+      // The 10 extra ones don't come off the next purchase.
+      const plan = await ctx.prisma.subscriptionPlan.findUniqueOrThrow({ where: { code: 'd7' } });
+      const next = await ctx.prisma.subscription.create({ data: { userId: id, planId: plan.id, provider: 'manual', listPriceInr: 99, firstChargeInr: 99, messages: 1000, aiBudgetInr: 70 } });
+      await ctx.app.get(SubscriptionsService).activate(next.id);
+      expect((await ctx.prisma.subscription.findFirstOrThrow({ where: { userId: id, status: 'ACTIVE' } })).messages).toBe(1070);
+      await send(token).expect(200);
+
+      // Bots still hit a daily limit.
+      await included(5000);
+      await seedMessages(id, 430, new Date());
+      expect((await post(token).expect(429)).body.error.message).toContain('500 messages today');
     });
 
     it('free users share one daily budget, and Premium is not affected by it', async () => {
@@ -383,6 +412,9 @@ describe('Chat: streaming replies, daily limits', () => {
       const refused = await http().patch('/admin/plans/m1').set(auth(adminToken)).send({ aiBudgetInr: 280 }).expect(422);
       expect(refused.body.error.code).toBe('BUDGET_TOO_HIGH');
       await http().patch('/admin/plans/m1').set(auth(adminToken)).send({ priceInr: 199 }).expect(422);
+      const tooMany = await http().patch('/admin/plans/m1').set(auth(adminToken)).send({ messages: 5001 }).expect(422);
+      expect(tooMany.body.error.code).toBe('BUDGET_TOO_LOW');
+      await http().patch('/admin/costs/settings').set(auth(adminToken)).send({ messageCostInr: 0.1 }).expect(422);
       await http().patch('/admin/costs/settings').set(auth(adminToken)).send({ gstPct: 40 }).expect(422);
     });
   });

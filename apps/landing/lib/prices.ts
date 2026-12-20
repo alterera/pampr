@@ -8,13 +8,13 @@ export interface Plan {
   discountPct: number;
   badge: string | null;
   durationDays: number;
+  messages?: number;
 }
 
 interface Limits {
   freeFirstDayMessages: number;
   freeDailyMessages: number;
   freeMediaTrial: number;
-  premiumDailyMessages: number;
 }
 
 export const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;

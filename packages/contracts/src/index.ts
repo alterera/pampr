@@ -21,12 +21,14 @@ export interface Me {
 
 export type InterestedIn = 'WOMEN' | 'MEN' | 'EVERYONE';
 
-/** Messages sent today (India time) out of what the user may send. */
+/** Messages sent today (India time) out of what the user may send today. */
 export interface MessageAllowance {
   limit: number;
   used: number;
   remaining: number;
   resetsAt: string;
+  /** What is left of the messages in this Premium, once it gets low. 0 when they are used up and the free number a day applies. */
+  includedLeft: number | null;
 }
 
 export interface CompanionCard {
@@ -310,6 +312,8 @@ export interface SubscriptionPlan {
   code: PlanCode;
   label: string;
   durationDays: number;
+  /** Included in one purchase, to use on any day. */
+  messages: number;
   priceInr: number;
   listPriceInr: number;
   perDayInr: number;
@@ -322,6 +326,7 @@ export interface SubscriptionPlan {
 export interface LimitSettings {
   freeFirstDayMessages: number;
   freeDailyMessages: number;
+  /** Only stops bots. Each plan has its own total. */
   premiumDailyMessages: number;
   freeMediaTrial: number;
   companionsWriteFirst: boolean;
@@ -347,7 +352,7 @@ export interface AdminCosts {
   total: { paidInr: number; receivedInr: number; costInr: number; profitInr: number; sales: number };
   days: { day: string; receivedInr: number; costInr: number }[];
   kinds: { kind: 'REPLY' | 'MEMORY' | 'FIRST_MESSAGE' | 'IMAGE' | 'VIDEO' | 'CAPTION' | 'TEST'; paidBy: 'PREMIUM' | 'FREE' | 'ADMIN'; costInr: number; count: number }[];
-  /** `allMessagesInr`: what it costs when someone sends every message, every day. */
+  /** `allMessagesInr`: what it costs when someone uses every message. */
   plans: { code: PlanCode; label: string; priceInr: number; receivedInr: number; aiBudgetInr: number; allMessagesInr: number }[];
   /** The ten people who cost the most. */
   users: { email: string; costInr: number; receivedInr: number }[];
@@ -364,8 +369,8 @@ export interface Quote {
   promoError: PromoError | null;
   dueTodayInr: number;
   durationDays: number;
-  /** Set when a code is so generous that the daily messages aren't all covered: how many it includes in total. */
-  includedMessages: number | null;
+  /** Messages this purchase includes. Fewer than the plan's when a code lowers the price a lot. */
+  includedMessages: number;
 }
 
 /** CANCELLED only appears on legacy rows from the old recurring design. */

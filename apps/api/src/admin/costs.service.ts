@@ -27,6 +27,10 @@ export class CostsService {
   async update(input: Partial<CostSettings>): Promise<CostSettings> {
     const next = { ...(await this.settings()), ...input };
     for (const p of await this.prisma.subscriptionPlan.findMany()) {
+      const needed = p.messages * next.messageCostInr;
+      if (needed > p.aiBudgetInr) {
+        throw new AppError('BUDGET_TOO_LOW', `At that cost, the ${p.messages.toLocaleString('en-IN')} messages of the ${PLAN_LABELS[p.code as PlanCode]} plan need ₹${Math.ceil(needed)}, but it may use ₹${p.aiBudgetInr} of AI. Change the plan first.`, HttpStatus.UNPROCESSABLE_ENTITY);
+      }
       const net = netInr(p.priceInr, next);
       if (p.aiBudgetInr > net) {
         throw new AppError('BUDGET_TOO_HIGH', `With these numbers you would keep ₹${Math.floor(net)} of the ${PLAN_LABELS[p.code as PlanCode]} plan, but it may use ₹${p.aiBudgetInr} of AI. Lower that first.`, HttpStatus.UNPROCESSABLE_ENTITY);
@@ -40,9 +44,8 @@ export class CostsService {
   async report(days: number, now = new Date()): Promise<AdminCosts> {
     const today = startOfIstDay(now);
     const since = new Date(today.getTime() - (days - 1) * DAY_MS);
-    const [settings, limits, plans, freeToday, costDays, saleDays, kinds, users, perMessage] = await Promise.all([
+    const [settings, plans, freeToday, costDays, saleDays, kinds, users, perMessage] = await Promise.all([
       this.settings(),
-      this.prisma.billingSettings.findUniqueOrThrow({ where: { id: 1 }, select: { premiumDailyMessages: true } }),
       this.prisma.subscriptionPlan.findMany({ orderBy: { sortOrder: 'asc' } }),
       this.costs.spent({ paidBy: 'FREE', since: today }),
       this.prisma.$queryRaw<{ day: string; inr: number }[]>`
@@ -83,7 +86,7 @@ export class CostsService {
         priceInr: p.priceInr,
         receivedInr: round(netInr(p.priceInr, settings)),
         aiBudgetInr: p.aiBudgetInr,
-        allMessagesInr: round(limits.premiumDailyMessages * p.durationDays * settings.messageCostInr),
+        allMessagesInr: round(p.messages * settings.messageCostInr),
       })),
       users: users.map((u) => ({
         email: people.find((p) => p.id === u.userId)?.email ?? 'deleted',

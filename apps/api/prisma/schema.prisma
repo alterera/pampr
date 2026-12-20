@@ -403,7 +403,7 @@ model BillingSettings {
   id                   Int      @id @default(1)
   freeFirstDayMessages Int      @default(40)
   freeDailyMessages    Int      @default(10)
-  premiumDailyMessages Int      @default(100)
+  premiumDailyMessages Int      @default(500) // only stops bots; plans have their own totals
   freeMediaTrial       Int      @default(1) // chat photos/videos a free user can open, ever
   companionsWriteFirst Boolean  @default(true) // see chat/first-message.service.ts
   // Never shown to users (admin/costs.controller.ts):
@@ -481,6 +481,7 @@ model SubscriptionPlan {
   durationDays Int
   priceInr     Int // one-time price for the whole period
   badge        String?
+  messages     Int // included in one purchase, to use on any day
   aiBudgetInr  Float // the most AI one purchase may use, in rupees
   isActive     Boolean @default(true)
   sortOrder    Int     @default(0)
@@ -500,6 +501,7 @@ model Subscription {
   // Price snapshot at checkout: later admin edits never change what this purchase cost.
   listPriceInr       Int
   firstChargeInr     Int // amount paid (promo applied)
+  messages           Int // included from currentPeriodStart on; buying more adds to it
   aiBudgetInr        Float // AI this Premium may use from currentPeriodStart on; buying more adds to it
   couponId           String?            @db.Uuid
   currentPeriodStart DateTime?

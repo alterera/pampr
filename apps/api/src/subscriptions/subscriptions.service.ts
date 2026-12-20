@@ -2,7 +2,7 @@ import { ConflictException, HttpStatus, Injectable, NotFoundException } from '@n
 import { AppError } from '../common/errors.js';
 import { Prisma, type Subscription, type SubscriptionPlan } from '../generated/prisma/client.js';
 import { PrismaService, type Tx } from '../prisma/prisma.service.js';
-import { addDays, budgetFor, netInr, type PlanCode, toPlanView } from './pricing.js';
+import { addDays, budgetFor, messagesFor, netInr, type PlanCode, toPlanView } from './pricing.js';
 import { promoAppError, PromoService, type PromoError } from './promo.service.js';
 
 /** Statuses that can still carry access (until currentPeriodEnd). */
@@ -14,8 +14,8 @@ export interface Quote {
   promoError: PromoError | null;
   dueTodayInr: number;
   durationDays: number;
-  /** Set when a code makes the price so low that the daily messages can't all be covered: how many it includes in total. */
-  includedMessages: number | null;
+  /** Messages this purchase includes. Fewer than the plan's when a code makes the price too low to cover them. */
+  includedMessages: number;
 }
 
 export function toSubscriptionView(s: Subscription & { plan: SubscriptionPlan }, month: SubscriptionPlan) {
@@ -84,14 +84,12 @@ export class SubscriptionsService {
       promoError,
       dueTodayInr,
       durationDays: plan.durationDays,
-      includedMessages: promo ? await this.includedMessages(budgetFor(plan, dueTodayInr), plan.durationDays) : null,
+      includedMessages: messagesFor(plan, dueTodayInr, (await this.billing()).messageCostInr),
     };
   }
 
-  private async includedMessages(budgetInr: number, days: number) {
-    const s = await this.prisma.billingSettings.findUniqueOrThrow({ where: { id: 1 } });
-    const messages = Math.floor(budgetInr / s.messageCostInr);
-    return messages < s.premiumDailyMessages * days ? messages : null;
+  private billing() {
+    return this.prisma.billingSettings.findUniqueOrThrow({ where: { id: 1 } });
   }
 
   /**
@@ -117,7 +115,7 @@ export class SubscriptionsService {
 
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.subscription.create({
-        data: { userId, planId: plan.id, provider, listPriceInr: q.plan.listPriceInr, firstChargeInr: q.dueTodayInr, aiBudgetInr: budgetFor(plan, q.dueTodayInr) },
+        data: { userId, planId: plan.id, provider, listPriceInr: q.plan.listPriceInr, firstChargeInr: q.dueTodayInr, messages: q.includedMessages, aiBudgetInr: budgetFor(plan, q.dueTodayInr) },
         include: { plan: true },
       });
       if (promoCode) {
@@ -138,7 +136,7 @@ export class SubscriptionsService {
   /**
    * The one path that turns Premium on: paid Cashfree orders and admin grants both call it.
    * Starts the period, confirms the promo redemption. Idempotent (a purchase activates once).
-   * If the user already has live Premium, the paid days and the AI budget are added to it.
+   * If the user already has live Premium, the paid days, messages and AI budget are added to it.
    * Pass `tx` to run inside the caller's transaction.
    */
   async activate(subscriptionId: string, tx?: Tx) {
@@ -153,9 +151,11 @@ export class SubscriptionsService {
       });
       if (live) {
         await db.subscription.update({ where: { id: sub.id }, data: { status: 'EXPIRED', currentPeriodStart: now, currentPeriodEnd: now } });
+        // Messages sent after the old ones ran out don't come off the new ones.
+        const used = await this.messagesSent(live, db);
         return db.subscription.update({
           where: { id: live.id },
-          data: { currentPeriodEnd: addDays(live.currentPeriodEnd!, sub.plan.durationDays), aiBudgetInr: { increment: sub.aiBudgetInr } },
+          data: { currentPeriodEnd: addDays(live.currentPeriodEnd!, sub.plan.durationDays), messages: Math.max(live.messages, used) + sub.messages, aiBudgetInr: { increment: sub.aiBudgetInr } },
           include: { plan: true },
         });
       }
@@ -177,6 +177,11 @@ export class SubscriptionsService {
       include: { plan: true },
       orderBy: { currentPeriodEnd: 'desc' },
     });
+  }
+
+  /** Messages sent since this Premium started. */
+  messagesSent(sub: Pick<Subscription, 'userId' | 'currentPeriodStart'>, db: Tx = this.prisma) {
+    return db.message.count({ where: { role: 'USER', session: { userId: sub.userId }, createdAt: { gte: sub.currentPeriodStart! } } });
   }
 
   async isPremium(userId: string): Promise<boolean> {
@@ -204,10 +209,16 @@ export class SubscriptionsService {
 
   // ---------- Admin ----------
 
-  async updatePlan(code: string, input: { priceInr?: number; aiBudgetInr?: number; isActive?: boolean; badge?: string | null }) {
+  async updatePlan(code: string, input: { priceInr?: number; messages?: number; aiBudgetInr?: number; isActive?: boolean; badge?: string | null }) {
     const plan = await this.findPlan(code, false);
-    const net = netInr(input.priceInr ?? plan.priceInr, await this.prisma.billingSettings.findUniqueOrThrow({ where: { id: 1 } }));
-    if ((input.aiBudgetInr ?? plan.aiBudgetInr) > net) {
+    const billing = await this.billing();
+    const { priceInr, messages, aiBudgetInr } = { ...plan, ...input };
+    const net = netInr(priceInr, billing);
+    const needed = messages * billing.messageCostInr;
+    if (needed > aiBudgetInr) {
+      throw new AppError('BUDGET_TOO_LOW', `${messages.toLocaleString('en-IN')} messages cost about ₹${Math.ceil(needed)}, but the AI budget is ₹${aiBudgetInr}. Include fewer, or raise the budget.`, HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+    if (aiBudgetInr > net) {
       throw new AppError('BUDGET_TOO_HIGH', `After tax and fees you keep about ₹${Math.floor(net)}, so the AI budget has to be lower than that.`, HttpStatus.UNPROCESSABLE_ENTITY);
     }
     const updated = await this.prisma.subscriptionPlan.update({ where: { id: plan.id }, data: input });
@@ -237,7 +248,7 @@ export class SubscriptionsService {
     const month = await this.month();
     try {
       const sub = await this.prisma.subscription.create({
-        data: { userId: user.id, planId: plan.id, provider: 'manual', listPriceInr: toPlanView(plan, month).listPriceInr, firstChargeInr: plan.priceInr, aiBudgetInr: plan.aiBudgetInr },
+        data: { userId: user.id, planId: plan.id, provider: 'manual', listPriceInr: toPlanView(plan, month).listPriceInr, firstChargeInr: plan.priceInr, messages: plan.messages, aiBudgetInr: plan.aiBudgetInr },
       });
       const active = await this.activate(sub.id);
       return toSubscriptionView(active, month);

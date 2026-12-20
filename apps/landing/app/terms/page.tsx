@@ -51,7 +51,7 @@ const SECTIONS: LegalSection[] = [
   {
     id: 'premium',
     title: 'Premium',
-    body: <p>Premium is a one-time payment for the time you choose: 7 days, 1 month or 3 months. It starts when your payment is confirmed, ends when that time is up, and never renews by itself. If you buy more while you have Premium, the time is added on. What’s included is shown before you pay. Premium includes a set number of messages a day, shown before you pay. If a promo code lowers what’s included, we show that before you pay too.</p>,
+    body: <p>Premium is a one-time payment for the time you choose: 7 days, 1 month or 3 months. It starts when your payment is confirmed, ends when that time is up, and never renews by itself. If you buy more while you have Premium, the time is added on. What’s included is shown before you pay. Chat with Premium is unlimited within fair use: each purchase covers a number of messages, shown before you pay, to use on any day. After that you have the free number a day until your time ends. A daily limit, far above normal use, stops bots. If a promo code lowers the number, we show that before you pay too.</p>,
   },
   {
     id: 'refunds',

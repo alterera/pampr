@@ -20,7 +20,7 @@ export function Premium() {
       {me?.premium ? (
         <PageTitle sub={`Your Premium runs until ${formatDate(me.premium.until)}, and then stops by itself. Add more time whenever you like.`}>You’re Premium</PageTitle>
       ) : (
-        <PageTitle sub="No limits on talking, nothing blurred, and they remember you. Pay once, for as long as you want it.">Don’t stop at hello</PageTitle>
+        <PageTitle sub="Unlimited chat*, nothing blurred, and they remember you. Pay once, for as long as you want it.">Don’t stop at hello</PageTitle>
       )}
       <div className="grid gap-12 lg:grid-cols-[1fr_24rem] lg:items-start lg:gap-16">
         <div className="lg:order-2">

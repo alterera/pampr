@@ -133,7 +133,7 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
 
     await http().patch('/admin/billing').set(auth(admin)).send({ premiumDailyMessages: 0 }).expect(422);
     const limits = (await http().patch('/admin/billing').set(auth(admin)).send({ freeFirstDayMessages: 5 }).expect(200)).body.data;
-    expect(limits).toEqual({ freeFirstDayMessages: 5, freeDailyMessages: 10, premiumDailyMessages: 100, freeMediaTrial: 1, companionsWriteFirst: true });
+    expect(limits).toEqual({ freeFirstDayMessages: 5, freeDailyMessages: 10, premiumDailyMessages: 500, freeMediaTrial: 1, companionsWriteFirst: true });
     expect((await http().get('/me').set(auth(user.token)).expect(200)).body.data.messages.limit).toBe(5);
     await http().patch('/admin/billing').set(auth(admin)).send({ freeFirstDayMessages: 40 }).expect(200);
   });
@@ -141,19 +141,21 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
   it('a discount lowers the AI budget with it, shows that before paying, and buying again adds budget', async () => {
     const { id, token } = await newUser();
     const code = (await coupon({ type: 'PERCENT', value: 50, newSubscribersOnly: false })).code;
-    expect((await quote(token, 'm1')).body.data.includedMessages).toBeNull();
+    expect((await quote(token, 'm1')).body.data).toMatchObject({ includedMessages: 3500, plan: { messages: 3500 } });
     const q = (await quote(token, 'm1', code)).body.data;
     expect(q.dueTodayInr).toBe(150);
-    expect(q.includedMessages).toBeGreaterThan(2000);
-    expect(q.includedMessages).toBeLessThan(3000);
+    expect(q.includedMessages).toBe(2508); // ₹112.87 at ₹0.045 each
 
     provider.on = true;
     const first = await checkout(token, 'm1', code);
     await pay(token, first);
-    expect((await subFor(first.orderId)).aiBudgetInr).toBeCloseTo((225 * 150) / 299, 5);
+    const half = await subFor(first.orderId);
+    expect(half.messages).toBe(2508);
+    expect(half.aiBudgetInr).toBeCloseTo((225 * 150) / 299, 5);
     await pay(token, await checkout(token, 'd7'));
     const live = await ctx.prisma.subscription.findFirstOrThrow({ where: { userId: id, status: 'ACTIVE' } });
     expect(live.aiBudgetInr).toBeCloseTo((225 * 150) / 299 + 70, 5);
+    expect(live.messages).toBe(3508);
   });
 
   it('quote: percent with cap, flat, ₹1 floor', async () => {
@@ -277,7 +279,7 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
       users.map((u) =>
         ctx.prisma
           .$transaction(async (tx) => {
-            const sub = await tx.subscription.create({ data: { userId: u.id, planId: plan.id, provider: 'cashfree', listPriceInr: 299, firstChargeInr: 299, aiBudgetInr: 225 } });
+            const sub = await tx.subscription.create({ data: { userId: u.id, planId: plan.id, provider: 'cashfree', listPriceInr: 299, firstChargeInr: 299, messages: 3500, aiBudgetInr: 225 } });
             const r = await promos.reserve(tx, u.id, c.code, plan, sub.id);
             if (!r.ok) throw new Error(r.error.code);
             return true;
@@ -294,7 +296,7 @@ describe('Subscriptions: plans, promo codes, entitlements', () => {
     await http().post('/admin/subscriptions/grant').set(auth(admin)).send({ email, planCode: 'm3' }).expect(201);
     await http().post('/admin/subscriptions/grant').set(auth(admin)).send({ email, planCode: 'm1' }).expect(409);
     const me = (await http().get('/me').set(auth(token)).expect(200)).body.data;
-    expect(me).toMatchObject({ premium: { planCode: 'm3' }, messages: { limit: 100, remaining: 100 } });
+    expect(me).toMatchObject({ premium: { planCode: 'm3' }, messages: { limit: 500, remaining: 500, includedLeft: null } });
     expect((await http().get('/subscriptions/me').set(auth(token)).expect(200)).body.data).toMatchObject({ status: 'ACTIVE', provider: 'manual' });
   });
 

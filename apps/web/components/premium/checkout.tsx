@@ -133,14 +133,19 @@ export function Checkout({ onPaid, onPaying }: { onPaid?: () => void; onPaying?:
       </fieldset>
 
       <PromoCode code={code} problem={quote?.promoError?.message ?? null} discount={quote?.promo?.discountInr ?? 0} onApply={apply} onRemove={() => setCode(null)} />
-      {quote?.includedMessages != null && <p>At this price, Premium includes {quote.includedMessages.toLocaleString('en-IN')} messages in total. After that it’s the free number a day.</p>}
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
       <Button busy={busy} disabled={!quote} onClick={() => void pay()} className="min-h-13 text-base">
         {quote ? `Pay ${inr(quote.dueTodayInr)}` : 'Pay'}
       </Button>
+      {quote && (
+        <p className="text-center text-sm">
+          *Fair use: {quote.includedMessages < quote.plan.messages ? 'at this price, ' : ''}up to {quote.includedMessages.toLocaleString('en-IN')} messages in {quote.plan.label}, on any days you like.
+          After that, you get the free number a day.
+        </p>
+      )}
       <p className="text-center text-sm">
-        One payment{me?.premium && ', added to the time you have left'}. It never renews by itself. UPI, cards and netbanking through Cashfree, shown as {STATEMENT_DESCRIPTOR} on your statement. By paying you
-        agree to the{' '}
+        One payment{me?.premium && ', added to the time you have left'}. It never renews by itself. UPI, cards and netbanking through Cashfree, shown as {STATEMENT_DESCRIPTOR} on your statement. By
+        paying you agree to the{' '}
         <a href={siteHref('/terms')} target="_blank" rel="noreferrer" className="inline-link">
           terms
         </a>

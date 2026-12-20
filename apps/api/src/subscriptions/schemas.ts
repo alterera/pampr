@@ -21,6 +21,7 @@ export const planUpdateSchema = z
   .object({
     priceInr: z.number().int().min(1).max(1_200_000),
     isActive: z.boolean(),
+    messages: z.number().int().min(1).max(1_000_000),
     aiBudgetInr: z.number().min(0).max(1_000_000),
     badge: z.string().trim().max(24).nullable().transform((v) => (v ? v : null)),
   })
