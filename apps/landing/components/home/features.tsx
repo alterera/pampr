@@ -1,32 +1,31 @@
-import { Heart, Lock, MessageCircle, Play } from 'lucide-react';
+import { Lock, Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { FEATURE_CHAT } from '@/lib/content';
 import type { MediaKey } from '@/lib/media';
 import { MediaFrame } from '../media-frame';
 import { Bubble } from '../ui';
 
-const STORIES: MediaKey[] = ['meera', 'kabir', 'zoya', 'arjun', 'tara'];
+// The same words as "relationship" in apps/api/src/scripts/cast.ts.
+const WALL: { slot: MediaKey; name: string; who: string }[] = [
+  { slot: 'meera', name: 'Meera', who: 'The neighbour across the landing' },
+  { slot: 'veer', name: 'Veer', who: 'The stranger who fixed your car' },
+  { slot: 'zoya', name: 'Zoya', who: 'The lawyer you can’t win against' },
+  { slot: 'tara', name: 'Tara', who: 'Your surf teacher in Goa' },
+];
 
-/** The top of the app's home screen: the stories row, then a post. */
-function FeedArt() {
+/** The app's home screen: a wall of companions. */
+function WallArt() {
   return (
-    <div className="absolute inset-0 flex flex-col gap-4 pt-5" aria-hidden="true">
-      <div className="flex gap-3 pl-5">
-        {STORIES.map((s, i) => (
-          <span key={s} className={`shrink-0 rounded-full p-[3px] ${i < 3 ? 'bg-red' : 'bg-white/25'}`}>
-            <MediaFrame slot={s} instance="story" sizes="60px" label={false} className="size-14 rounded-full border-[3px] border-ink" />
-          </span>
-        ))}
-      </div>
-      <div className="relative mx-5 min-h-0 flex-1 overflow-clip rounded-t-[1.6rem]">
-        <MediaFrame slot="featurePost" sizes="(min-width: 1024px) 340px, 80vw" label={false} className="size-full" />
-        <div className="glass !absolute inset-x-3 bottom-3 flex items-center gap-3 rounded-full py-2 pl-2 pr-4 text-[0.9375rem] text-fg">
-          <MediaFrame slot="aanya" instance="post" sizes="36px" label={false} className="size-9 rounded-full" />
-          <span className="flex-1 font-medium">Aanya</span>
-          <Heart className="size-5 fill-red text-red" />
-          <MessageCircle className="size-5" />
+    <div className="absolute inset-0 grid grid-cols-2 grid-rows-2 gap-2.5 p-4" aria-hidden="true">
+      {WALL.map((c) => (
+        <div key={c.slot} className="relative overflow-clip rounded-[1.3rem]">
+          <MediaFrame slot={c.slot} instance="wall" sizes="(min-width: 1024px) 190px, 45vw" label={false} className="size-full" />
+          <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-ink/95 via-ink/65 to-transparent px-3 pb-2.5 pt-10">
+            <p className="font-medium leading-tight text-white">{c.name}</p>
+            <p className="text-[0.8125rem] leading-snug text-white/85">{c.who}</p>
+          </div>
         </div>
-      </div>
+      ))}
     </div>
   );
 }
@@ -73,10 +72,10 @@ function MediaArt() {
 // Only what the app does today: no voice or video calls.
 const FEATURES: { title: string; text: string; tone: string; art: ReactNode }[] = [
   {
-    title: 'They have a life. Follow it',
-    text: 'Posts and stories through the day, from whoever you follow. Reply to one, and it opens your chat.',
+    title: 'Each one has a story with you',
+    text: 'The neighbour across the landing. The stranger who fixed your car. Pick one, and they’ve already written to you.',
     tone: 'tone-dark',
-    art: <FeedArt />,
+    art: <WallArt />,
   },
   {
     title: 'She picks up where you left off',

@@ -30,7 +30,6 @@ export const MEDIA = {
     position: '100% 0%', // never crop her head or the bouquet
   }),
   // Features
-  featurePost: slot('rose', 'A post by Aanya: by the sea at dusk', '1080 × 1440', 'photo', { src: '/media/post-aanya.webp', position: '50% 8%' }),
   featureVideo: slot('amber', 'Tara walking out of the sea at sunset with a surfboard', '1080 × 1440', 'photo', { src: '/media/video-tara.webp' }),
   featurePhoto: slot('wine', 'Meera on her living room floor with a dog', '1080 × 1440', 'photo', { src: '/media/photo-meera.webp' }),
   // The companions in the app (apps/api/src/scripts/cast.ts), with the same portraits.

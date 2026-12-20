@@ -33,7 +33,7 @@ const SECTIONS: LegalSection[] = [
     title: 'Companions are AI characters',
     body: (
       <>
-        <p>Every companion is a fictional adult. Their photos and videos are made with AI. No real person is writing the posts or replies, and any resemblance to a real person is unintended. AI replies can be wrong or unexpected.</p>
+        <p>Every companion is a fictional adult. Their photos and videos are made with AI. No real person is writing the replies, and any resemblance to a real person is unintended. AI replies can be wrong or unexpected.</p>
         <p>Nothing a companion says is medical, legal, financial or mental-health advice. If you’re in crisis in India, call Tele-MANAS on 14416, or 112 in an emergency.</p>
       </>
     ),
@@ -46,7 +46,7 @@ const SECTIONS: LegalSection[] = [
   {
     id: 'free',
     title: 'What’s free',
-    body: <p>You can follow companions, see free posts and stories, and send a limited number of messages each day without paying. The limits are shown in the app and may change. A message counts only after a full reply arrives.</p>,
+    body: <p>You can see every companion’s profile and the photos on it, and send a limited number of messages each day without paying. You may also be able to open a private photo or video to try. The limits are shown in the app and may change. A message counts only after a full reply arrives.</p>,
   },
   {
     id: 'premium',
@@ -68,7 +68,7 @@ const SECTIONS: LegalSection[] = [
     title: 'What isn’t allowed',
     body: (
       <ul>
-        <li>Any sexual content involving someone under 18, including in role-play. We’ll close the account and may report it. If something looks wrong to you, use the report button on any post or chat.</li>
+        <li>Any sexual content involving someone under 18, including in role-play. We’ll close the account and may report it. If something looks wrong to you, use the report button on any photo, profile or chat.</li>
         <li>Anything illegal, or that threatens, harasses or exploits a real person.</li>
         <li>Copying, recording, reselling or publishing companions, photos or videos.</li>
         <li>Attacking, overloading or reverse-engineering the service, or using bots on it.</li>
@@ -107,5 +107,5 @@ const SECTIONS: LegalSection[] = [
 ];
 
 export default function TermsPage() {
-  return <LegalPage title="Terms of service" intro="The house rules, in plain language, so you can relax and enjoy yourself." updated="20 December 2026" sections={SECTIONS} />;
+  return <LegalPage title="Terms of service" intro="The house rules, in plain language, so you can relax and enjoy yourself." updated="21 December 2026" sections={SECTIONS} />;
 }

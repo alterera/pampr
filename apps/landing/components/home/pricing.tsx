@@ -4,7 +4,7 @@ import { appHref } from '@/lib/site';
 import { ButtonLink } from '../ui';
 import { Flower } from './flower';
 
-const PREMIUM = ['Unlimited chat*', 'Every post, and Close Friends stories', 'Every photo and video they send you', 'They remember you for the long run'];
+const PREMIUM = ['Unlimited chat*', 'Every photo and video they send you', 'They remember you for the long run'];
 
 function Benefits({ items, accent }: { items: string[]; accent?: boolean }) {
   return (
@@ -23,8 +23,8 @@ export async function Pricing() {
   const { plans, limits } = await getPrices();
   const free = [
     limits ? `${limits.freeFirstDayMessages} messages on your first day, then ${limits.freeDailyMessages} a day` : 'Messages every day',
-    'Free posts and stories',
-    'Follow anyone you like',
+    'Every companion, their story and their open photos',
+    'They remember your basics',
     ...(!limits || limits.freeMediaTrial ? ['A private photo to try'] : []),
   ];
 

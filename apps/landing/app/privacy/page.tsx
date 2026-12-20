@@ -33,10 +33,10 @@ const SECTIONS: LegalSection[] = [
           <strong>Account details.</strong> Your email, your name if you give one, and your password in a scrambled (hashed) form. If you use Google, we receive your name, email, profile picture and sign-in tokens from Google.
         </li>
         <li>
-          <strong>Your conversations.</strong> The messages you send and receive, short summaries that help your companion remember you, and the photos and videos you open.
+          <strong>Your conversations.</strong> The messages you send and receive, short summaries that help your companion remember you, and the photos and videos companions send you and which ones you open.
         </li>
         <li>
-          <strong>What you do in the app.</strong> Who you follow, the posts you like, who you want to see, and anything you report.
+          <strong>What you do in the app.</strong> Who you want to see, whether companions may write to you first, how much you use the chat, and anything you report.
         </li>
         <li>
           <strong>Purchases.</strong> What you bought, when, the amount and the payment reference. Our payment partner handles your card and UPI details; we don’t store them.
@@ -57,7 +57,7 @@ const SECTIONS: LegalSection[] = [
       <>
         <ul>
           <li>To run your account and keep it secure.</li>
-          <li>To show your feed, write your companions’ replies, remember earlier chats, and let a companion you follow write to you first. You can turn that off in the app.</li>
+          <li>To write your companions’ replies, remember earlier chats, keep the photos they sent you in one place, and let a companion you’ve chatted with write to you first. You can turn that off in the app.</li>
           <li>To take payments, turn on Premium, and fix payment problems.</li>
           <li>To send confirmation and password-reset emails.</li>
           <li>To prevent abuse, and to meet our legal duties.</li>
@@ -138,5 +138,5 @@ const SECTIONS: LegalSection[] = [
 ];
 
 export default function PrivacyPage() {
-  return <LegalPage title="Privacy policy" intro="You may tell your companion things you’ve told nobody else. Here is what happens to them." updated="20 December 2026" sections={SECTIONS} />;
+  return <LegalPage title="Privacy policy" intro="You may tell your companion things you’ve told nobody else. Here is what happens to them." updated="21 December 2026" sections={SECTIONS} />;
 }
