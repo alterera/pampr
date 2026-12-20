@@ -6,9 +6,36 @@ pnpm workspaces + Turborepo. Use `pnpm`, never `npm`. Run tasks from the root: `
 - `apps/web/`: Next.js app. Deployed to Vercel. Also read `apps/web/AGENTS.md` before editing it.
 - `apps/landing/`: Next.js marketing site. Deployed to Vercel.
 - `packages/contracts/`: API response types shared by `apps/api` and `apps/web`. Change a response shape here and in the API together.
+- `packages/ui/`: `theme.css`, the colours, type and glass shared by `apps/web` and `apps/landing`.
 - `packages/tsconfig/`: base TypeScript config for the Next.js apps.
 
 Versions used by both Next.js apps live in the `catalog` in `pnpm-workspace.yaml`.
+
+## Project documents
+
+These live at the repo root. All except this file and `README.md` are gitignored, so a fresh clone doesn't have them.
+
+| File | Read it for |
+|---|---|
+| `PAMPR_PROJECT_VISION.md` | What Pampr is, the business model and the rules. Read it before product work |
+| `PAMPR_BUILD_STATUS.md` | What is built, where it runs, known gaps |
+| `PAMPR_NEXT_CHANGES_PLAN.md` | What to do next |
+| `ARCHITECTURE.md` | How the code fits together. Read it before any code change |
+| `DEPLOYMENT.md` | Servers, domains, environment variables, launch steps |
+
+When work changes what is built or what is next, update the status and next-changes files in the same turn. Edit in place; don't add dated history.
+
+## Product rules that must not change without asking
+
+- Premium is the only product: 7 days, 1 month or 3 months, paid once through Cashfree, never renewing. No coins, credits or per-item prices.
+- The app is an 18+ AI companion chat: a wall of companions, and a tap opens a private chat. The landing site, sign-in, emails and link previews stay non-explicit.
+- The API enforces every limit and price.
+
+## Working rules
+
+- A push to `main` deploys to the live test site. Push only when asked.
+- Write migrations by hand and apply them with `prisma migrate deploy`.
+- The deploy doesn't run the API's e2e tests. Run `pnpm --filter @pampr/api test:e2e` before pushing API changes.
 
 ## Architecture Tracking Rule (strict)
 
