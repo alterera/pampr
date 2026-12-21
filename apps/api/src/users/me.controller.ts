@@ -3,11 +3,13 @@ import { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../auth/decorators.js';
 import { parseInput } from '../common/validation.js';
 import type { User } from '../generated/prisma/client.js';
+import { nicknameSchema } from '../live/rules.js';
+import { NotificationsService } from '../products/notifications.service.js';
 import { EntitlementsService } from '../subscriptions/entitlements.service.js';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
 import { toMeDto, UsersService } from './users.service.js';
 
-const preferencesSchema = z.object({ interestedIn: z.enum(['WOMEN', 'MEN', 'EVERYONE']).optional(), allowPings: z.boolean().optional() });
+const preferencesSchema = z.object({ interestedIn: z.enum(['WOMEN', 'MEN', 'EVERYONE']).optional(), allowPings: z.boolean().optional(), nickname: nicknameSchema.optional() });
 
 @Controller('me')
 export class MeController {
@@ -15,6 +17,7 @@ export class MeController {
     private readonly users: UsersService,
     private readonly subs: SubscriptionsService,
     private readonly entitlements: EntitlementsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   @Get()
@@ -36,7 +39,7 @@ export class MeController {
 
   private async view(u: User) {
     const premium = await this.subs.premiumSummary(u.id);
-    const [messages, unread] = await Promise.all([this.entitlements.messageAllowance(u.id, premium !== null), this.users.unread(u.id)]);
-    return { ...toMeDto(u), premium, messages, unread };
+    const [messages, unread, notifications] = await Promise.all([this.entitlements.messageAllowance(u.id, premium !== null), this.users.unread(u.id), this.notifications.unseen(u)]);
+    return { ...toMeDto(u), premium, messages, unread, notifications };
   }
 }

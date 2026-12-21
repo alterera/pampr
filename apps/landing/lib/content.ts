@@ -121,10 +121,11 @@ export const REVIEWS: { name: string; city: string; text: string }[] = [
 
 export const FAQS: { q: string; a: string }[] = [
   { q: 'Who am I talking to?', a: 'An AI character. Every companion is fictional, is written as an adult, and has their own personality, city and story. Their photos and videos are made with AI too. No real person is replying to you.' },
-  { q: 'Who can see my chats?', a: 'They’re never shown publicly or to other users. We store them so your companion can remember you, and an AI provider processes them to write each reply. The privacy policy explains this in full.' },
+  { q: 'Who can see my chats?', a: 'Your private chats are never shown publicly or to other users. Only what you write in a live room can be read by the people in it. We store them so your companion can remember you, and an AI provider processes them to write each reply. The privacy policy explains this in full.' },
   { q: 'Can I try it for free?', a: 'Yes. You can see every companion’s profile, and send a number of messages every day without paying. You get more on your first day.' },
-  { q: 'What does Premium add?', a: 'Unlimited chat, and every photo and video they send you. Your companions also remember you for the long run. Chat has a fair-use limit, shown for each plan before you pay.' },
-  { q: 'Will I be charged again automatically?', a: 'No. You pay once for 7 days, 1 month or 3 months. When it ends, you decide whether to buy it again.' },
+  { q: 'What does Premium add?', a: 'Unlimited chat, every photo and video they send you, and every episode of every series. You can write in live rooms, and your companions remember you for the long run. Each plan also comes with tokens. Chat has a fair-use limit, shown for each plan before you pay.' },
+  { q: 'What are tokens for?', a: 'They open private content: sets of photos and long videos from one companion. Every Premium plan includes some, and with Premium you can buy more. They don’t expire, and what you open stays yours. You see the price before you spend them.' },
+  { q: 'Will I be charged again automatically?', a: 'No. You pay once for 7 days, 1 month or 3 months. When it ends, you decide whether to buy it again. Extra tokens are one-time payments too.' },
   { q: 'What if a reply fails?', a: 'It doesn’t count. A message is used only after a full reply arrives.' },
   { q: 'Which languages can I use?', a: 'Hinglish, Hindi and English. Mix them however you normally talk.' },
 ];

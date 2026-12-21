@@ -4,7 +4,7 @@ import { appHref } from '@/lib/site';
 import { ButtonLink } from '../ui';
 import { Flower } from './flower';
 
-const PREMIUM = ['Unlimited chat*', 'Every photo and video they send you', 'They remember you for the long run'];
+const PREMIUM = ['Unlimited chat*', 'Every photo and video they send you', 'Every episode of every series', 'Tokens for private content, with each plan', 'They remember you for the long run'];
 
 function Benefits({ items, accent }: { items: string[]; accent?: boolean }) {
   return (
@@ -24,6 +24,7 @@ export async function Pricing() {
   const free = [
     limits ? `${limits.freeFirstDayMessages} messages on your first day, then ${limits.freeDailyMessages} a day` : 'Messages every day',
     'Every companion, their story and their open photos',
+    'The first episode of every series',
     'They remember your basics',
     ...(!limits || limits.freeMediaTrial ? ['A private photo to try'] : []),
   ];
@@ -55,7 +56,7 @@ export async function Pricing() {
               <Flower kind="rose" id="premium-rose" open />
             </div>
             <h3 className="display-light text-3xl sm:text-4xl">Premium</h3>
-            <p className="mt-3 max-w-[15rem] leading-relaxed sm:max-w-xs sm:text-lg sm:leading-relaxed">Long talks every day, and nothing blurred.</p>
+            <p className="mt-3 max-w-[15rem] leading-relaxed sm:max-w-xs sm:text-lg sm:leading-relaxed">Long talks every day, and everything they send you.</p>
             <Benefits items={PREMIUM} accent />
             {plans.length > 0 ? (
               <ul className="mb-6 mt-auto grid gap-2 sm:grid-cols-3 sm:gap-3">

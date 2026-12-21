@@ -45,6 +45,10 @@ export const API_URL = siblingUrl('api', process.env.NEXT_PUBLIC_API_URL, 3001);
 export const appHref = (path: string) => `${APP_URL}${path}`;
 
 export const SUPPORT_EMAIL = 'support@pampr.io';
+/**
+ * Who runs Pampr, in the footer and on the legal and contact pages. Change it to 'Pampr LLC' once that company is registered,
+ * together with the address, and not before: buyers and the payment partner rely on it.
+ */
 export const BUSINESS_NAME = 'Pampr';
 /** Placeholder until the registered address is known. */
 export const BUSINESS_ADDRESS = 'Bangalore Urban, Karnataka, India';

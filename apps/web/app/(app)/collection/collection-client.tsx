@@ -1,17 +1,57 @@
 'use client';
 
-import type { MyPhotos } from '@pampr/contracts';
+import type { MyPhotos, PackCard as Pack } from '@pampr/contracts';
 import { Loader2, Lock, Play } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useFreshUrl, useOpenMedia } from '@/components/media';
+import { PackCard } from '@/components/product-cards';
 import { errorText, useApp } from '@/components/providers';
-import { Button, ButtonLink, Empty, Notice, PageTitle } from '@/components/ui';
+import { Button, ButtonLink, Empty, Notice, PageTitle, Segmented } from '@/components/ui';
+import { useLoad } from '@/components/use-load';
 
 type Item = MyPhotos['items'][number];
 const GRID = 'grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4';
 
+const TABS = [
+  { value: 'chat', label: 'From chats' },
+  { value: 'private', label: 'Private content' },
+] as const;
+
+/** Everything that is yours: what companions sent you, and the packs you opened. */
+export function Collection() {
+  const [tab, setTab] = useState<(typeof TABS)[number]['value']>('chat');
+  return (
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pt-8 sm:px-8 md:pt-10">
+      <PageTitle sub="What they sent you, and the private content you opened.">Collection</PageTitle>
+      <Segmented label="Show" value={tab} options={TABS} onChange={setTab} />
+      {tab === 'chat' ? <FromChats /> : <Packs />}
+    </div>
+  );
+}
+
+function Packs() {
+  const { data, error } = useLoad<Pack[]>('/packs?mine=1');
+  if (error) return <Notice>{error}</Notice>;
+  if (!data) return <div className="wait h-72" role="status" aria-label="Loading private content" />;
+  if (!data.length)
+    return (
+      <Empty title="Nothing opened yet" action={<ButtonLink href="/private">See private content</ButtonLink>}>
+        Packs you open with tokens stay here for good.
+      </Empty>
+    );
+  return (
+    <ul className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
+      {data.map((p) => (
+        <li key={p.id}>
+          <PackCard p={p} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Everything companions have sent you, newest first. */
-export function Photos() {
+function FromChats() {
   const { call, handleError } = useApp();
   const [items, setItems] = useState<Item[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -48,8 +88,7 @@ export function Photos() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pt-8 sm:px-8 md:pt-12">
-      <PageTitle sub="Everything they’ve sent you, in one place.">My photos</PageTitle>
+    <>
       {error && <Notice>{error}</Notice>}
       {!items && !error && (
         <div className={GRID} role="status" aria-label="Loading photos">
@@ -78,7 +117,7 @@ export function Photos() {
         </Button>
       )}
       {viewer}
-    </div>
+    </>
   );
 }
 

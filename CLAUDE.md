@@ -27,8 +27,9 @@ When work changes what is built or what is next, update the status and next-chan
 
 ## Product rules that must not change without asking
 
-- Premium is the only product: 7 days, 1 month or 3 months, paid once through Cashfree, never renewing. No coins, credits or per-item prices.
-- The app is an 18+ AI companion chat: a wall of companions, and a tap opens a private chat. The landing site, sign-in, emails and link previews stay non-explicit.
+- Premium is the main product: 7 days, 1 month or 3 months, paid once through Cashfree, never renewing. Each purchase includes tokens, and Premium members can buy more. Tokens open private content packs and nothing else; free users can’t get or buy them.
+- Live rooms show real viewers and real chat only, and say that the character is AI and the video is recorded.
+- The app is an 18+ AI companion chat: characters, private chat, shorts in series, private content and live rooms. The landing site, sign-in, emails and link previews stay non-explicit.
 - The API enforces every limit and price.
 
 ## Working rules

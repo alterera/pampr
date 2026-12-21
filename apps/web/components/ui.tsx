@@ -71,6 +71,25 @@ export function Empty({ title, children, action, page }: { page?: boolean; title
   );
 }
 
+/** A sideways row that a finger, wheel or keyboard can move. Snaps to its items. */
+export const ROW = 'no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:-mx-8 sm:scroll-px-8 sm:gap-4 sm:px-8';
+
+/** The heading of a part of a page, with a way to see the rest. */
+export function SectionTitle({ id, children, href }: { id?: string; children: ReactNode; href?: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <h2 id={id} className="display-light text-[1.6rem] sm:text-[1.9rem]">
+        {children}
+      </h2>
+      {href && (
+        <Link href={href} className="-my-2 shrink-0 py-2 text-[0.9375rem] font-medium text-fg underline-offset-4 hover:underline">
+          See all
+        </Link>
+      )}
+    </div>
+  );
+}
+
 export function PageTitle({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
   return (
     <header className="flex flex-col gap-2">

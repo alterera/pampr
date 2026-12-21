@@ -29,6 +29,11 @@ export const envSchema = z.object({
   R2_PUBLIC_URL: z.string().url(), // domain connected to the public bucket
   STORAGE_PUBLIC_BUCKET: z.string().default('media-public'),
   STORAGE_PRIVATE_BUCKET: z.string().default('media-private'),
+  // Put in front of every new file name. "test/" on a PC that shares the live site's buckets.
+  STORAGE_PREFIX: z
+    .string()
+    .regex(/^([a-z0-9-]+\/)*$/, 'Must be empty or end with a slash')
+    .default(''),
   SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(10).max(3600).default(60),
 
   // Comma-separated emails that become ADMIN on first sign-in (founder bootstrap).
@@ -65,9 +70,7 @@ export type Env = z.infer<typeof envSchema>;
 export function validateEnv(raw: Record<string, unknown>): Env {
   const parsed = envSchema.safeParse(raw);
   if (!parsed.success) {
-    const issues = parsed.error.issues
-      .map((i) => `  ${i.path.join('.')}: ${i.message}`)
-      .join('\n');
+    const issues = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n');
     throw new Error(`Invalid environment configuration:\n${issues}`);
   }
   return parsed.data;

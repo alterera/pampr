@@ -7,9 +7,12 @@ import { AuthModule } from './auth/auth.module.js';
 import { ChatModule } from './chat/chat.module.js';
 import { EnvelopeInterceptor, ErrorFilter } from './common/response.js';
 import { validateEnv } from './config/env.js';
+import { FilesModule } from './files/files.module.js';
 import { HealthController } from './health.controller.js';
+import { LiveModule } from './live/live.module.js';
 import { MediaModule } from './media/media.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
+import { ProductsModule } from './products/products.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { ReportsModule } from './reports/reports.module.js';
@@ -23,6 +26,7 @@ import { ContentModule } from './content/content.module.js';
     PrismaModule,
     RedisModule,
     StorageModule,
+    FilesModule,
     AuthModule,
     AiModule,
     ContentModule,
@@ -32,6 +36,8 @@ import { ContentModule } from './content/content.module.js';
     AdminModule,
     ReportsModule,
     MediaModule,
+    ProductsModule,
+    LiveModule,
   ],
   controllers: [HealthController],
   providers: [

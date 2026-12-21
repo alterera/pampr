@@ -3,19 +3,23 @@ import { CurrentUser, Roles, type AuthUser } from '../auth/decorators.js';
 import { parseInput } from '../common/validation.js';
 import { CouponsService } from '../subscriptions/coupons.service.js';
 import {
+  adjustTokensSchema,
   couponCreateSchema,
   couponUpdateSchema,
   grantSubscriptionSchema,
   limitsUpdateSchema,
   planCodeSchema,
   planUpdateSchema,
+  tokenPackCreateSchema,
+  tokenPackUpdateSchema,
 } from '../subscriptions/schemas.js';
 import { EntitlementsService } from '../subscriptions/entitlements.service.js';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
+import { TokensService } from '../tokens/tokens.service.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
 
-/** Admin: Premium pricing, promo codes and manual subscriptions. */
+/** Admin: Premium and token prices, promo codes, manual subscriptions and tokens. */
 @Roles('ADMIN')
 @Controller('admin')
 export class BillingController {
@@ -23,6 +27,7 @@ export class BillingController {
     private readonly subs: SubscriptionsService,
     private readonly coupons: CouponsService,
     private readonly entitlements: EntitlementsService,
+    private readonly tokens: TokensService,
   ) {}
 
   /** Daily message limits and free media tries. */
@@ -44,6 +49,28 @@ export class BillingController {
   @Patch('plans/:code')
   updatePlan(@Param('code') code: string, @Body() body: unknown) {
     return this.subs.updatePlan(parseInput(planCodeSchema, code), parseInput(planUpdateSchema, body));
+  }
+
+  @Get('token-packs')
+  tokenPacks() {
+    return this.tokens.packs(true);
+  }
+
+  @Post('token-packs')
+  createTokenPack(@Body() body: unknown) {
+    return this.tokens.createPack(parseInput(tokenPackCreateSchema, body));
+  }
+
+  @Patch('token-packs/:id')
+  updateTokenPack(@Param('id', uuid) id: string, @Body() body: unknown) {
+    return this.tokens.updatePack(id, parseInput(tokenPackUpdateSchema, body));
+  }
+
+  /** Give a member tokens, or take some back. */
+  @Post('tokens')
+  adjustTokens(@Body() body: unknown) {
+    const { email, amount, note } = parseInput(adjustTokensSchema, body);
+    return this.tokens.adjust(email, amount, note);
   }
 
   @Get('coupons')

@@ -157,7 +157,7 @@ function Conversation({ id }: { id: string }) {
   const out = remaining < 1 && !sending;
 
   return (
-    <div className="mx-auto flex h-dvh w-full max-w-3xl flex-col">
+    <div className="mx-auto flex h-dvh w-full max-w-3xl flex-col md:h-[calc(100dvh-4rem)]">
       <h1 className="sr-only">Chat with {c.name}</h1>
       <header className="flex items-center gap-1 border-b border-rule px-2 py-2 sm:px-4">
         <Link href="/chats" aria-label="All chats" className="icon-btn">

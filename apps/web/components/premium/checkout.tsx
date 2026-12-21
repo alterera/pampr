@@ -4,29 +4,23 @@ import type { PlanCode, Quote, SubscriptionPlan } from '@pampr/contracts';
 import { Check, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError } from '@/lib/api';
-import { confirmPayment, openCashfreeCheckout, type CashfreeMode, type VerifyResult } from '@/lib/cashfree';
-import { formatDate, inr, PLAN_ORDER, STATEMENT_DESCRIPTOR } from '@/lib/plans';
+import { count, formatDate, inr, PLAN_ORDER, STATEMENT_DESCRIPTOR } from '@/lib/plans';
 import { siteHref } from '@/lib/site';
 import { errorText, useApp } from '../providers';
 import { Button, Notice } from '../ui';
-
-/** POST /subscriptions/checkout: a one-time Cashfree order. */
-interface PlanOrder {
-  orderId: string;
-  paymentSessionId: string;
-  mode: CashfreeMode;
-}
+import { usePayment, type PayNotice, type PaymentOrder } from './use-payment';
 
 /** Pick a plan, add a code, pay. Every amount comes from the server. Used on the Premium page and in the sheet. */
 export function Checkout({ onPaid, onPaying }: { onPaid?: () => void; onPaying?: (paying: boolean) => void }) {
   const { me, call, refreshMe, toast } = useApp();
+  const pay = usePayment(onPaying);
   const [plans, setPlans] = useState<SubscriptionPlan[] | null>(null);
   const [selected, setSelected] = useState<PlanCode>('m1');
   const [code, setCode] = useState<string | null>(null);
   /** The last price the server gave, and what it was for. */
   const [priced, setPriced] = useState<{ key: string; quote: Quote } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ tone: 'bad' | 'warn'; text: string } | null>(null);
+  const [notice, setNotice] = useState<PayNotice | null>(null);
   const key = `${selected}|${code ?? ''}`;
   const quote = priced?.key === key ? priced.quote : null;
 
@@ -60,35 +54,23 @@ export function Checkout({ onPaid, onPaying }: { onPaid?: () => void; onPaying?:
     }
   }
 
-  async function pay() {
+  async function buy() {
     if (!quote || busy) return;
     setBusy(true);
     setNotice(null);
-    try {
-      const order = await call<PlanOrder>('/subscriptions/checkout', { body: { planCode: quote.plan.code, promoCode: quote.promo?.code } });
-      onPaying?.(true);
-      const result = await openCashfreeCheckout(order.paymentSessionId, order.mode).finally(() => onPaying?.(false));
-      const verify = (orderId: string) => call<VerifyResult>('/payments/verify', { body: { orderId } });
-      // Closed or failed: ask once, because money may still have moved. Otherwise ask for a few seconds.
-      const closed = !!result.error && !result.paymentDetails;
-      const { paid } = closed ? await verify(order.orderId) : await confirmPayment(verify, order.orderId);
-      if (paid) {
-        const fresh = await refreshMe();
-        toast(fresh?.premium ? `You’re Premium until ${formatDate(fresh.premium.until)}.` : 'You’re Premium.');
-        onPaid?.();
-      } else if (closed) {
-        const msg = result.error?.message;
-        setNotice({ tone: 'bad', text: msg && !/closed|cancel/i.test(msg) ? msg : 'The payment wasn’t completed, and you weren’t charged.' });
-      } else {
-        setNotice({ tone: 'warn', text: 'We’re still confirming your payment. If money left your account, Premium turns on within a few minutes.' });
+    const problem = await pay(async () => {
+      try {
+        return await call<PaymentOrder>('/subscriptions/checkout', { body: { planCode: quote.plan.code, promoCode: quote.promo?.code } });
+      } catch (e) {
+        if (e instanceof ApiError && e.code.startsWith('PROMO_')) setCode(null); // the code may have just run out
+        throw e;
       }
-    } catch (e) {
-      if (e instanceof ApiError && e.code.startsWith('PROMO_')) setCode(null); // the code may have just run out
-      const soon = e instanceof ApiError && e.code === 'PAYMENTS_NOT_CONFIGURED';
-      setNotice(soon ? { tone: 'warn', text: 'Payments open very soon. Please check back.' } : { tone: 'bad', text: errorText(e) });
-    } finally {
-      setBusy(false);
-    }
+    });
+    setBusy(false);
+    if (problem) return setNotice(problem);
+    const fresh = await refreshMe();
+    toast(fresh?.premium ? `You’re Premium until ${formatDate(fresh.premium.until)}. You have ${count(fresh.tokens, 'token')}.` : 'You’re Premium.');
+    onPaid?.();
   }
 
   return (
@@ -124,6 +106,7 @@ export function Checkout({ onPaid, onPaying }: { onPaid?: () => void; onPaying?:
                 </span>
                 <span className="text-sm">
                   {inr(p.perDayInr)} a day{p.discountPct > 0 && `, ${p.discountPct}% less`}
+                  {p.tokens > 0 && <span className="block text-fg">With {count(p.tokens, 'token')}</span>}
                 </span>
               </span>
               <span className="text-xl font-medium tabular-nums text-fg">{inr(p.priceInr)}</span>
@@ -134,13 +117,15 @@ export function Checkout({ onPaid, onPaying }: { onPaid?: () => void; onPaying?:
 
       <PromoCode code={code} problem={quote?.promoError?.message ?? null} discount={quote?.promo?.discountInr ?? 0} onApply={apply} onRemove={() => setCode(null)} />
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
-      <Button busy={busy} disabled={!quote} onClick={() => void pay()} className="min-h-13 text-base">
+      <Button busy={busy} disabled={!quote} onClick={() => void buy()} className="min-h-13 text-base">
         {quote ? `Pay ${inr(quote.dueTodayInr)}` : 'Pay'}
       </Button>
       {quote && (
         <p className="text-center text-sm">
           *Fair use: {quote.includedMessages < quote.plan.messages ? 'at this price, ' : ''}up to {quote.includedMessages.toLocaleString('en-IN')} messages in {quote.plan.label}, on any days you like.
           After that, you get the free number a day.
+          {quote.plan.tokens > 0 &&
+            ` ${quote.includedTokens < quote.plan.tokens ? 'At this price it includes' : 'Includes'} ${count(quote.includedTokens, 'token')} for private content. They can be spent while you have Premium.`}
         </p>
       )}
       <p className="text-center text-sm">

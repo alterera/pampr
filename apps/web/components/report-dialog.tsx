@@ -10,6 +10,9 @@ export interface ReportTarget {
   companionId: string;
   mediaId?: string;
   messageId?: string;
+  /** From private content, a series, a clip or a live room. */
+  fileId?: string;
+  liveMessageId?: string;
   /** What is being reported, e.g. "this photo". */
   what: string;
 }
@@ -34,9 +37,8 @@ export function ReportDialog({ target, onClose }: { target: ReportTarget; onClos
     if (!reason) return setError('Pick a reason first.');
     setBusy(true);
     setError(null);
-    const { companionId, mediaId, messageId } = target;
     try {
-      await call('/reports', { body: { companionId, mediaId, messageId, reason, details } });
+      await call('/reports', { body: { ...target, what: undefined, reason, details } });
       toast('Thank you. Our team will look at it.');
       onClose();
     } catch (err) {

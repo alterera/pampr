@@ -8,6 +8,7 @@ const daysSchema = z.coerce.number().int().min(1).max(90).default(30);
 const settingsSchema = z
   .object({
     freeDailyBudgetInr: z.number().min(0).max(1_000_000),
+    liveDailyBudgetInr: z.number().min(0).max(1_000_000),
     messageCostInr: z.number().min(0.001).max(100),
     usdInr: z.number().min(1).max(1000),
     gstPct: z.number().min(0).max(50),

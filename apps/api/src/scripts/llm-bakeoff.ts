@@ -151,6 +151,7 @@ function companionFrom(slug: string): Companion {
     maxTokens: 400,
     llmModel: null,
     isActive: true,
+    featuredRank: null,
     createdAt: now,
     updatedAt: now,
   };

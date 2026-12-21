@@ -1,10 +1,10 @@
-export const SECTIONS = ['overview', 'companions', 'media', 'test', 'costs', 'plans', 'codes', 'members', 'reports', 'ai'] as const;
+export const SECTIONS = ['overview', 'companions', 'media', 'test', 'home', 'series', 'packs', 'clips', 'live', 'costs', 'plans', 'codes', 'members', 'reports', 'ai'] as const;
 export type Section = (typeof SECTIONS)[number];
 
 /** A spot in the admin panel: /admin?s=section&c=companion&v=view */
 export interface Place {
   section: Section;
-  /** A companion's id, or "new". */
+  /** The id of a companion, series or pack, or "new". */
   who?: string;
   view?: string;
 }

@@ -16,7 +16,7 @@ export function LegalPage({ title, intro, updated, sections }: { title: string; 
         <p className="mt-4 text-base">Last updated {updated}</p>
       </PageIntro>
       <div className="shell grid gap-12 pb-24 sm:pb-32 lg:grid-cols-[16rem_1fr] lg:gap-20">
-        <nav aria-label="On this page" className="lg:sticky lg:top-28 lg:max-h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto">
+        <nav aria-label="On this page" className="lg:sticky lg:top-28 lg:max-h-[calc(100dvh-8rem)] lg:self-start no-scrollbar lg:overflow-y-auto">
           <h2 className="font-medium text-fg">On this page</h2>
           <ul className="mt-2 grid sm:grid-cols-2 sm:gap-x-6 lg:grid-cols-1">
             {sections.map((s) => (

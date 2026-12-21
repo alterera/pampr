@@ -14,6 +14,12 @@ export interface Me {
   allowPings: boolean;
   /** Unread messages across all chats. */
   unread: number;
+  /** Can be spent only while they have Premium. */
+  tokens: number;
+  /** Shown in live rooms. null until they pick one. */
+  nickname: string | null;
+  /** Notifications they haven't seen. */
+  notifications: number;
 }
 
 export type InterestedIn = 'WOMEN' | 'MEN' | 'EVERYONE';
@@ -43,6 +49,8 @@ export interface CompanionCard {
   coverPhotoUrl: string | null;
   isOnline: boolean;
   categories: CategoryRef[];
+  /** What else there is of them right now: the id of the newest one, or null. */
+  offers: { series: string | null; pack: string | null; live: string | null };
 }
 
 export interface CategoryRef {
@@ -96,6 +104,8 @@ export interface AdminReport {
   /** The photo or video it is about, if any. */
   media: { type: MediaKind; url: string | null } | null;
   text: string | null;
+  /** Set when it is about a message in a live room, so it can be taken down. */
+  liveMessageId: string | null;
 }
 
 /** What they call the user in Hindi: the closeness of "you". */
@@ -137,6 +147,8 @@ export interface AdminCompanion extends CompanionProfile {
   /** Character sheet NanoGPT uses to keep generated media on-model. */
   referenceSheetUrl: string | null;
   isActive: boolean;
+  /** Place on Home, lowest first. null = after the picked ones. */
+  featuredRank: number | null;
   categoryIds: string[];
   /** Library items that are live. */
   _count?: { media: number };
@@ -284,6 +296,8 @@ export interface SubscriptionPlan {
   durationDays: number;
   /** Included in one purchase, to use on any day. */
   messages: number;
+  /** Come with one purchase. */
+  tokens: number;
   priceInr: number;
   listPriceInr: number;
   perDayInr: number;
@@ -306,6 +320,8 @@ export interface LimitSettings {
 export interface CostSettings {
   /** AI all free users together may use in a day. */
   freeDailyBudgetInr: number;
+  /** AI all live rooms together may use in a day. */
+  liveDailyBudgetInr: number;
   /** What one message is expected to cost, memory included. */
   messageCostInr: number;
   usdInr: number;
@@ -321,7 +337,7 @@ export interface AdminCosts {
   freeToday: { spentInr: number; budgetInr: number };
   total: { paidInr: number; receivedInr: number; costInr: number; profitInr: number; sales: number };
   days: { day: string; receivedInr: number; costInr: number }[];
-  kinds: { kind: 'REPLY' | 'MEMORY' | 'FIRST_MESSAGE' | 'IMAGE' | 'VIDEO' | 'CAPTION' | 'TEST'; paidBy: 'PREMIUM' | 'FREE' | 'ADMIN'; costInr: number; count: number }[];
+  kinds: { kind: 'REPLY' | 'MEMORY' | 'FIRST_MESSAGE' | 'IMAGE' | 'VIDEO' | 'CAPTION' | 'TEST' | 'LIVE'; paidBy: 'PREMIUM' | 'FREE' | 'ADMIN' | 'LIVE'; costInr: number; count: number }[];
   /** `allMessagesInr`: what it costs when someone uses every message. */
   plans: { code: PlanCode; label: string; priceInr: number; receivedInr: number; aiBudgetInr: number; allMessagesInr: number }[];
   /** The ten people who cost the most. */
@@ -341,6 +357,8 @@ export interface Quote {
   durationDays: number;
   /** Messages this purchase includes. Fewer than the plan's when a code lowers the price a lot. */
   includedMessages: number;
+  /** Tokens this purchase includes. A code lowers them in step with the price. */
+  includedTokens: number;
 }
 
 /** CANCELLED only appears on legacy rows from the old recurring design. */
@@ -359,6 +377,8 @@ export interface MySubscription {
 
 export interface AdminSubscription extends MySubscription {
   userEmail: string;
+  /** What they have left right now. */
+  userTokens: number;
   couponCode: string | null;
 }
 
@@ -391,3 +411,261 @@ export interface CouponRedemption {
   status: 'RESERVED' | 'REDEEMED' | 'RELEASED';
   createdAt: string;
 }
+
+// ---------- Tokens ----------
+
+/** Extra tokens Premium members can buy. */
+export interface TokenPack {
+  id: string;
+  tokens: number;
+  priceInr: number;
+  isActive: boolean;
+}
+
+export type TokenReason = 'PREMIUM' | 'RECHARGE' | 'PACK' | 'ADMIN';
+
+/** GET /tokens */
+export interface MyTokens {
+  balance: number;
+  packs: TokenPack[];
+  /** The latest 50 changes, newest first. `amount` is negative when they were spent. */
+  history: { id: string; amount: number; reason: TokenReason; note: string; createdAt: string }[];
+}
+
+// ---------- Private content, series, Discover and live rooms ----------
+// Links to photos and videos are signed and stop working after a few hours. Ask again for fresh ones.
+
+export interface PackCard {
+  id: string;
+  title: string;
+  companion: CompanionMini;
+  /** Blurred until they own it. */
+  coverUrl: string | null;
+  photos: number;
+  videos: number;
+  priceTokens: number;
+  owned: boolean;
+}
+
+/** GET /packs/:id */
+export interface PackPage extends PackCard {
+  description: string;
+  items: {
+    id: string;
+    fileId: string;
+    type: MediaKind;
+    caption: string;
+    seconds: number | null;
+    /** Blurred until they own it. */
+    previewUrl: string | null;
+    url: string | null;
+  }[];
+}
+
+export interface PackUnlockResult {
+  pack: PackPage;
+  /** Tokens left. */
+  tokens: number;
+}
+
+/** A series: a bundle of shorts, one per episode. */
+export interface SeriesCard {
+  id: string;
+  title: string;
+  coverUrl: string | null;
+  cast: CompanionMini[];
+  episodeCount: number;
+}
+
+export interface Episode {
+  id: string;
+  fileId: string;
+  number: number;
+  title: string;
+  seconds: number | null;
+  posterUrl: string | null;
+  /** null = needs Premium. The first episode is open to everyone. */
+  url: string | null;
+  watched: boolean;
+}
+
+/** GET /series/:id */
+export interface SeriesPage extends SeriesCard {
+  description: string;
+  episodes: Episode[];
+}
+
+/** A short video on Discover, with one button. */
+export interface ClipView {
+  id: string;
+  fileId: string;
+  companion: CompanionMini;
+  caption: string;
+  url: string;
+  posterUrl: string | null;
+  opens: { kind: 'CHAT' | 'SERIES' | 'PACK'; id: string };
+}
+
+export interface LiveCard {
+  id: string;
+  title: string;
+  companion: CompanionMini;
+  posterUrl: string | null;
+  /** People in the room right now. */
+  viewers: number;
+}
+
+export interface LiveMessageView {
+  id: string;
+  /** The companion's name, or the nickname of whoever wrote it. */
+  name: string;
+  fromCompanion: boolean;
+  mine: boolean;
+  content: string;
+  createdAt: string;
+}
+
+/** GET /live/:id */
+export interface LiveRoomView extends LiveCard {
+  fileId: string;
+  videoUrl: string;
+  /** The latest ones, oldest first. */
+  messages: LiveMessageView[];
+}
+
+export type LiveReaction = '❤️' | '🔥' | '😍' | '😂' | '👏';
+
+/** Events on GET /live/:id/events, by name. */
+export interface LiveEvents {
+  message: LiveMessageView;
+  /** An admin took a message down. */
+  gone: { id: string };
+  react: { emoji: LiveReaction };
+  viewers: { viewers: number };
+  /** The room is over. */
+  closed: Record<string, never>;
+}
+
+export interface BannerView {
+  id: string;
+  title: string;
+  text: string;
+  button: string;
+  href: string;
+  imageUrl: string;
+}
+
+/** GET /home. Empty lists mean the section is hidden. */
+export interface HomeView {
+  banners: BannerView[];
+  packs: PackCard[];
+  /** `ranked`: ordered by real views. Until there are enough, the admin's order. */
+  shorts: { ranked: boolean; series: SeriesCard[] };
+}
+
+/** GET /search?q= */
+export interface SearchResults {
+  companions: (CompanionMini & { age: number; city: string })[];
+  series: SeriesCard[];
+  packs: PackCard[];
+}
+
+export interface NotificationView {
+  id: string;
+  kind: 'MESSAGE' | 'PREMIUM_ENDING' | 'EPISODE' | 'PACK';
+  title: string;
+  text: string;
+  href: string;
+  imageUrl: string | null;
+  at: string;
+  isNew: boolean;
+}
+
+// ---------- Admin: Home, private content, series, Discover and live rooms ----------
+
+export interface AdminFile {
+  id: string;
+  type: MediaKind;
+  url: string;
+  posterUrl: string | null;
+  seconds: number | null;
+}
+
+/** POST /admin/files/start: where the browser sends a big video. */
+export interface UploadTicket {
+  id: string;
+  url: string;
+}
+
+export interface AdminBanner {
+  id: string;
+  file: AdminFile;
+  title: string;
+  text: string;
+  button: string;
+  href: string;
+  isLive: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+}
+
+export interface AdminPack {
+  id: string;
+  companion: CompanionMini;
+  title: string;
+  description: string;
+  priceTokens: number;
+  isLive: boolean;
+  /** People who bought it. It can't be deleted once there are any. */
+  soldCount: number;
+  tokensEarned: number;
+  items: { id: string; caption: string; file: AdminFile }[];
+}
+
+export interface AdminSeries {
+  id: string;
+  title: string;
+  description: string;
+  cover: AdminFile;
+  cast: CompanionMini[];
+  isLive: boolean;
+  episodes: { id: string; title: string; isLive: boolean; views: number; file: AdminFile }[];
+}
+
+export interface AdminClip {
+  id: string;
+  companion: CompanionMini;
+  caption: string;
+  seriesId: string | null;
+  packId: string | null;
+  isLive: boolean;
+  file: AdminFile;
+}
+
+export interface AdminLiveRoom {
+  id: string;
+  companion: CompanionMini;
+  title: string;
+  file: AdminFile;
+  isOn: boolean;
+  /** Minutes after midnight, India time. */
+  fromMinute: number | null;
+  toMinute: number | null;
+  /** On right now, by the switch or by the hours. */
+  liveNow: boolean;
+  viewers: number;
+}
+
+export interface AdminLiveMessage {
+  id: string;
+  name: string;
+  userEmail: string | null;
+  content: string;
+  deleted: boolean;
+  /** This person can't write until then. */
+  mutedUntil: string | null;
+  createdAt: string;
+}
+
+/** What POST /admin/order can put in order. "featured" is the companions on Home. */
+export type OrderKind = 'banners' | 'packs' | 'items' | 'series' | 'episodes' | 'clips' | 'featured';

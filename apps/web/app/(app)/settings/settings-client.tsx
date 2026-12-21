@@ -3,11 +3,12 @@
 import type { Me } from '@pampr/contracts';
 import { ChevronRight, Shield } from 'lucide-react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { WHO } from '@/components/companion-card';
+import { NicknameDialog } from '@/components/nickname';
 import { useApp } from '@/components/providers';
 import { Button, ButtonLink, PageTitle, Segmented, Toggle } from '@/components/ui';
-import { formatDate, PLAN_LABELS } from '@/lib/plans';
+import { count, formatDate, PLAN_LABELS } from '@/lib/plans';
 import { siteHref } from '@/lib/site';
 import { clock } from '@/lib/time';
 
@@ -20,6 +21,7 @@ const LINKS = [
 
 export function Settings() {
   const { me, call, patchMe, signOut, handleError } = useApp();
+  const [naming, setNaming] = useState(false);
   if (!me) return null;
 
   async function save(part: Partial<Pick<Me, 'interestedIn' | 'allowPings'>>) {
@@ -37,13 +39,15 @@ export function Settings() {
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-10 px-4 pt-8 sm:px-8 md:pt-12">
-      <PageTitle sub={me.email}>Profile</PageTitle>
+      <PageTitle sub={me.email}>Settings</PageTitle>
 
       {me.premium ? (
         <section className="flex flex-col gap-4 rounded-[1.75rem] bg-card p-6 sm:flex-row sm:items-center">
           <div className="flex-1">
             <h2 className="title-sm">Premium, {PLAN_LABELS[me.premium.planCode]}</h2>
-            <p>Until {formatDate(me.premium.until)}. It won’t renew by itself.</p>
+            <p>
+              Until {formatDate(me.premium.until)}. It won’t renew by itself. You have {count(me.tokens, 'token')}.
+            </p>
           </div>
           <ButtonLink href="/pricing" variant="white">
             Add more time
@@ -68,6 +72,11 @@ export function Settings() {
         <Row label="Show me">
           <Segmented label="Show me" value={me.interestedIn!} options={WHO} onChange={(v) => void save({ interestedIn: v })} />
         </Row>
+        <Row label="Your name in live rooms" hint={me.nickname ?? 'You haven’t picked one yet.'}>
+          <Button variant="plain" onClick={() => setNaming(true)}>
+            {me.nickname ? 'Change' : 'Pick a name'}
+          </Button>
+        </Row>
         <Row label="They can write first" hint="At most one message a day, from someone you chat with.">
           <Toggle label="They can write first" checked={me.allowPings} onChange={(v) => void save({ allowPings: v })} />
         </Row>
@@ -90,13 +99,14 @@ export function Settings() {
 
       <div className="flex flex-col gap-5">
         <Button variant="plain" onClick={() => void signOut()} className="self-start">
-          Sign out
+          Log out
         </Button>
         <p className="text-sm">
           Everyone you meet on Pampr is a fictional adult character, written and drawn with AI. If you’re going through a hard time, please talk to someone who can help: Tele-MANAS is free, day and
           night, on 14416.
         </p>
       </div>
+      {naming && <NicknameDialog onClose={() => setNaming(false)} />}
     </div>
   );
 }

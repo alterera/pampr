@@ -1,8 +1,12 @@
-import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.js';
+
+const HOUR_MS = 3_600_000;
+/** Seconds a link from `links` works at most. It always works for at least two hours. */
+const LINK_TTL = 3 * 3600;
 
 /**
  * Cloudflare R2 (S3 API), two buckets:
@@ -15,6 +19,7 @@ export class StorageService implements OnModuleInit {
   private readonly logger = new Logger(StorageService.name);
   private readonly client: S3Client;
   private readonly publicUrl: string;
+  private readonly prefix: string;
   readonly publicBucket: string;
   readonly privateBucket: string;
   readonly signedUrlTtl: number;
@@ -32,6 +37,7 @@ export class StorageService implements OnModuleInit {
       responseChecksumValidation: 'WHEN_REQUIRED',
     });
     this.publicUrl = config.get('R2_PUBLIC_URL', { infer: true }).replace(/\/+$/, '');
+    this.prefix = config.get('STORAGE_PREFIX', { infer: true });
     this.publicBucket = config.get('STORAGE_PUBLIC_BUCKET', { infer: true });
     this.privateBucket = config.get('STORAGE_PRIVATE_BUCKET', { infer: true });
     this.signedUrlTtl = config.get('SIGNED_URL_TTL_SECONDS', { infer: true });
@@ -45,13 +51,40 @@ export class StorageService implements OnModuleInit {
   }
 
   async uploadPublic(path: string, body: Buffer, contentType: string): Promise<string> {
-    await this.upload(this.publicBucket, path, body, contentType);
-    return `${this.publicUrl}/${path}`;
+    await this.upload(this.publicBucket, this.prefix + path, body, contentType);
+    return `${this.publicUrl}/${this.prefix}${path}`;
   }
 
+  /** Returns where it was stored. Keep that, not the path that was asked for. */
   async uploadPrivate(path: string, body: Buffer, contentType: string): Promise<string> {
-    await this.upload(this.privateBucket, path, body, contentType);
-    return path;
+    await this.upload(this.privateBucket, this.prefix + path, body, contentType);
+    return this.prefix + path;
+  }
+
+  /** Lets a browser send one file of exactly this type and size to the private bucket, which needs a CORS rule for it (DEPLOYMENT.md). */
+  async uploadUrl(path: string, contentType: string, size: number): Promise<{ path: string; url: string }> {
+    const Key = this.prefix + path;
+    const url = await getSignedUrl(this.client, new PutObjectCommand({ Bucket: this.privateBucket, Key, ContentType: contentType, ContentLength: size }), {
+      expiresIn: LINK_TTL,
+      signableHeaders: new Set(['content-type', 'content-length']),
+    });
+    return { path: Key, url };
+  }
+
+  /** Bytes of a private file, or null when it isn't there. */
+  async size(path: string): Promise<number | null> {
+    try {
+      return (await this.client.send(new HeadObjectCommand({ Bucket: this.privateBucket, Key: path }))).ContentLength ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Links to private files that stay the same for an hour, so browsers can keep what they loaded. */
+  async links(paths: string[]): Promise<Map<string, string>> {
+    const signingDate = new Date(Math.floor(Date.now() / HOUR_MS) * HOUR_MS);
+    const sign = (Key: string) => getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.privateBucket, Key }), { expiresIn: LINK_TTL, signingDate });
+    return new Map(await Promise.all([...new Set(paths)].map(async (p) => [p, await sign(p)] as const)));
   }
 
   /** ttl defaults to SIGNED_URL_TTL_SECONDS; videos pass a longer one so playback doesn't break mid-stream. */

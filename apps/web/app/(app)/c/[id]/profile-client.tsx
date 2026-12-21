@@ -5,11 +5,13 @@ import { ArrowLeft, Flag, Lock, MessageCircle, Play } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
+import { offersOf } from '@/components/companion-card';
 import { MediaViewer } from '@/components/media';
 import { errorText, useApp } from '@/components/providers';
 import { AiTag, ButtonLink, Empty } from '@/components/ui';
 
 type Photo = ProfilePhotos['photos'][number];
+const OFFER: Record<string, string> = { Live: 'Watch live', Series: 'Series', Private: 'Private content' };
 const WHO_IS: Record<string, string> = { female: 'Who she is to you', male: 'Who he is to you' };
 
 export function Profile() {
@@ -67,9 +69,16 @@ export function Profile() {
             </p>
           </div>
           <p className="max-w-prose text-lg leading-relaxed text-fg">{c.situation || c.bio}</p>
-          <ButtonLink href={chat} className="w-full sm:w-fit sm:px-8">
-            <MessageCircle className="size-5" aria-hidden /> Message
-          </ButtonLink>
+          <div className="flex flex-wrap gap-2">
+            <ButtonLink href={chat} className="w-full sm:w-fit sm:px-8">
+              <MessageCircle className="size-5" aria-hidden /> Message
+            </ButtonLink>
+            {offersOf(c).map(({ href, label, icon: Icon, live }) => (
+              <ButtonLink key={label} href={href} variant="plain" className="max-sm:flex-1">
+                <Icon className={`size-5 ${live ? 'text-bad' : ''}`} aria-hidden /> {OFFER[label]}
+              </ButtonLink>
+            ))}
+          </div>
         </div>
       </section>
 

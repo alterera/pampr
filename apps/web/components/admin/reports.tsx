@@ -36,6 +36,15 @@ export function Reports() {
     }
   }
 
+  async function takeDown(r: AdminReport) {
+    try {
+      await call(`/admin/live-messages/${r.liveMessageId}`, { method: 'DELETE' });
+      setList((all) => all?.map((x) => (x.liveMessageId === r.liveMessageId ? { ...x, liveMessageId: null } : x)) ?? all);
+    } catch (e) {
+      setError(errMsg(e));
+    }
+  }
+
   return (
     <>
       {error && <Notice>{error}</Notice>}
@@ -63,6 +72,11 @@ export function Reports() {
                 {r.userEmail}, {formatDate(r.createdAt)}
               </p>
             </div>
+            {r.liveMessageId && (
+              <button className={ghost} onClick={() => void takeDown(r)}>
+                Take the message down
+              </button>
+            )}
             <button className={ghost} onClick={() => void resolve(r.id)}>
               Mark as handled
             </button>

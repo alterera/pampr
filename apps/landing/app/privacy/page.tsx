@@ -36,10 +36,13 @@ const SECTIONS: LegalSection[] = [
           <strong>Your conversations.</strong> The messages you send and receive, short summaries that help your companion remember you, and the photos and videos companions send you and which ones you open.
         </li>
         <li>
-          <strong>What you do in the app.</strong> Who you want to see, whether companions may write to you first, how much you use the chat, and anything you report.
+          <strong>What you do in the app.</strong> Who you want to see, whether companions may write to you first, how much you use the chat, which episodes you’ve watched, and anything you report.
         </li>
         <li>
-          <strong>Purchases.</strong> What you bought, when, the amount and the payment reference. Our payment partner handles your card and UPI details; we don’t store them.
+          <strong>Live rooms.</strong> The nickname you pick, and the messages you write there. Everyone in the room can read them, next to your nickname and never your email.
+        </li>
+        <li>
+          <strong>Purchases.</strong> What you bought, when, the amount and the payment reference, and the tokens you received and spent. Our payment partner handles your card and UPI details; we don’t store them.
         </li>
         <li>
           <strong>Technical details.</strong> Your IP address, browser type and the times you signed in.
@@ -58,11 +61,12 @@ const SECTIONS: LegalSection[] = [
         <ul>
           <li>To run your account and keep it secure.</li>
           <li>To write your companions’ replies, remember earlier chats, keep the photos they sent you in one place, and let a companion you’ve chatted with write to you first. You can turn that off in the app.</li>
-          <li>To take payments, turn on Premium, and fix payment problems.</li>
+          <li>To take payments, turn on Premium, add tokens, and fix payment problems.</li>
+          <li>To run live rooms and keep them safe.</li>
           <li>To send confirmation and password-reset emails.</li>
           <li>To prevent abuse, and to meet our legal duties.</li>
         </ul>
-        <p>Your chats can include intimate details. We don’t sell them, show them publicly or share them with other users.</p>
+        <p>Your private chats can include intimate details. We don’t sell them, show them publicly or share them with other users.</p>
       </>
     ),
   },
@@ -79,7 +83,7 @@ const SECTIONS: LegalSection[] = [
         <p>These companies handle data so that Pampr can work:</p>
         <ul>
           <li>
-            <strong>NanoGPT,</strong> and the AI models it connects to: your messages and recent chat history, to write each reply.
+            <strong>NanoGPT,</strong> and the AI models it connects to: your messages and recent chat history, to write each reply, and recent messages in a live room, to answer there.
           </li>
           <li>
             <strong>Cashfree:</strong> payments.

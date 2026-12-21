@@ -33,8 +33,9 @@ const KIND: Record<AdminCosts['kinds'][number]['kind'], string> = {
   VIDEO: 'New videos',
   CAPTION: 'Captions',
   TEST: 'Test chat',
+  LIVE: 'Answers',
 };
-const PAYER = { PREMIUM: 'Premium', FREE: 'free users', ADMIN: 'admin' };
+const PAYER = { PREMIUM: 'Premium', FREE: 'free users', ADMIN: 'admin', LIVE: 'live rooms' };
 
 /** Admin → Costs and profit: what comes in, what AI costs, and the budgets that keep one below the other. */
 export function Costs({ view, onView }: { view?: string; onView: (v: string) => void }) {
@@ -148,7 +149,7 @@ function Details({ d }: { d: AdminCosts }) {
   );
 }
 
-const ASSUMED: { key: Exclude<keyof CostSettings, 'freeDailyBudgetInr'>; label: string; hint: string }[] = [
+const ASSUMED: { key: Exclude<keyof CostSettings, 'freeDailyBudgetInr' | 'liveDailyBudgetInr'>; label: string; hint: string }[] = [
   { key: 'usdInr', label: 'Rupees for a dollar', hint: 'The AI is billed in dollars.' },
   { key: 'messageCostInr', label: 'One message (₹)', hint: 'Checks that each plan and promo code covers its messages.' },
   { key: 'gstPct', label: 'GST (%)', hint: 'Included in your prices.' },
@@ -209,6 +210,9 @@ function Budgets({ d, reload }: { d: AdminCosts; reload: () => Promise<void> }) 
       </Card>
       <Card title="For all free users together">
         <div className="sm:max-w-xs">{setting('freeDailyBudgetInr', 'A day (₹)', 'When it’s used up, free chat waits until midnight.')}</div>
+      </Card>
+      <Card title="For all live rooms together" hint="What the characters may spend on answering in rooms. When it’s used up, people can still write to each other.">
+        <div className="sm:max-w-xs">{setting('liveDailyBudgetInr', 'A day (₹)', 'It starts again at midnight, India time.')}</div>
       </Card>
       <Card title="What the numbers assume">
         <div className="grid gap-5 sm:grid-cols-2">{ASSUMED.map((a) => setting(a.key, a.label, a.hint))}</div>

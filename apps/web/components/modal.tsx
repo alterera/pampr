@@ -16,6 +16,8 @@ export function Modal({ title, onClose, children, wide, bare, hidden }: { title:
     const d = ref.current!;
     if (hidden) return;
     d.showModal();
+    // Opening it puts focus on the close button, also when a box inside asked for it.
+    d.querySelector<HTMLElement>('[data-focus]')?.focus();
     return () => d.close();
   }, [hidden]);
 

@@ -7,7 +7,7 @@ import { BUSINESS_ADDRESS, BUSINESS_NAME, SUPPORT_EMAIL } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: 'Terms of service',
-  description: 'The rules for using Pampr, including Premium, refunds and what isn’t allowed.',
+  description: 'The rules for using Pampr, including Premium, tokens, refunds and what isn’t allowed.',
   alternates: { canonical: '/terms' },
 };
 
@@ -46,7 +46,7 @@ const SECTIONS: LegalSection[] = [
   {
     id: 'free',
     title: 'What’s free',
-    body: <p>You can see every companion’s profile and the photos on it, and send a limited number of messages each day without paying. You may also be able to open a private photo or video to try. The limits are shown in the app and may change. A message counts only after a full reply arrives.</p>,
+    body: <p>You can see every companion’s profile and the photos on it, watch the first episode of each series and the videos in Discover, watch live rooms, and send a limited number of messages each day without paying. You may also be able to open a private photo or video to try. The limits are shown in the app and may change. A message counts only after a full reply arrives.</p>,
   },
   {
     id: 'premium',
@@ -54,12 +54,28 @@ const SECTIONS: LegalSection[] = [
     body: <p>Premium is a one-time payment for the time you choose: 7 days, 1 month or 3 months. It starts when your payment is confirmed, ends when that time is up, and never renews by itself. If you buy more while you have Premium, the time is added on. What’s included is shown before you pay. Chat with Premium is unlimited within fair use: each purchase covers a number of messages, shown before you pay, to use on any day. After that you have the free number a day until your time ends. A daily limit, far above normal use, stops bots. If a promo code lowers the number, we show that before you pay too.</p>,
   },
   {
+    id: 'tokens',
+    title: 'Tokens and private content',
+    body: (
+      <>
+        <p>Each Premium purchase includes a number of tokens, and Premium members can buy more. We show the number and the price before you pay. If a promo code lowers the number, we show that too. Free accounts can’t buy tokens.</p>
+        <p>Tokens open private content: sets of photos and videos from one companion, at the price shown on each. Once you open a set, you keep access to it while your account is open, also after Premium ends. If we have to remove something for legal or safety reasons, we give back the tokens you spent on it.</p>
+        <p>Tokens don’t expire, but you can spend them only while you have Premium. They aren’t money: you can’t exchange them for cash, or pass them on to someone else.</p>
+      </>
+    ),
+  },
+  {
+    id: 'live-rooms',
+    title: 'Live rooms',
+    body: <p>In a live room, a recorded video plays and an AI character answers some of the messages. Everyone in the room can read what you write, under the nickname you picked. Don’t share private details there. We may delete messages, and stop someone from writing, when they break these terms.</p>,
+  },
+  {
     id: 'refunds',
     title: 'Payments and refunds',
     body: (
       <>
-        <p>Cashfree processes payments in Indian rupees. If you were charged and didn’t receive Premium, write to {email} with the order details. We’ll add what you paid for or refund you.</p>
-        <p>Premium time you’ve used is normally not refundable. This doesn’t limit any refund right the law gives you.</p>
+        <p>Cashfree processes payments in Indian rupees. If you were charged and didn’t receive Premium or your tokens, write to {email} with the order details. We’ll add what you paid for or refund you.</p>
+        <p>Premium time and tokens you’ve used are normally not refundable. This doesn’t limit any refund right the law gives you.</p>
       </>
     ),
   },
@@ -70,7 +86,7 @@ const SECTIONS: LegalSection[] = [
       <ul>
         <li>Any sexual content involving someone under 18, including in role-play. We’ll close the account and may report it. If something looks wrong to you, use the report button on any photo, profile or chat.</li>
         <li>Anything illegal, or that threatens, harasses or exploits a real person.</li>
-        <li>Copying, recording, reselling or publishing companions, photos or videos.</li>
+        <li>Copying, recording, reselling or publishing companions, photos or videos, including private content you opened.</li>
         <li>Attacking, overloading or reverse-engineering the service, or using bots on it.</li>
       </ul>
     ),

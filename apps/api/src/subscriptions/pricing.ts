@@ -20,6 +20,7 @@ export function toPlanView(p: SubscriptionPlan, month: Pick<SubscriptionPlan, 'p
     label: PLAN_LABELS[code],
     durationDays: p.durationDays,
     messages: p.messages,
+    tokens: p.tokens,
     priceInr: p.priceInr,
     listPriceInr,
     perDayInr: Math.ceil(p.priceInr / p.durationDays),
@@ -49,6 +50,9 @@ export const budgetFor = (plan: Pick<SubscriptionPlan, 'aiBudgetInr' | 'priceInr
 /** Messages a purchase includes: the plan's number, or fewer when a discount leaves less to pay for them. */
 export const messagesFor = (plan: Pick<SubscriptionPlan, 'aiBudgetInr' | 'priceInr' | 'messages'>, paidInr: number, messageCostInr: number) =>
   Math.min(plan.messages, Math.floor(budgetFor(plan, paidInr) / messageCostInr));
+
+/** Tokens a purchase includes: a discount takes the same share off them. */
+export const tokensFor = (plan: Pick<SubscriptionPlan, 'tokens' | 'priceInr'>, paidInr: number) => Math.floor(plan.tokens * Math.min(1, paidInr / plan.priceInr));
 
 /** Codes are case- and whitespace-insensitive; stored uppercase. */
 export const normalizeCode = (raw: string) => raw.replace(/\s+/g, '').toUpperCase();

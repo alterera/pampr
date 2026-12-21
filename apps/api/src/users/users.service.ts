@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AppError } from '../common/errors.js';
 import { Prisma, type User } from '../generated/prisma/client.js';
 import type { Role } from '../generated/prisma/enums.js';
 import type { Env } from '../config/env.js';
@@ -31,7 +32,11 @@ export class UsersService {
     return this.adminEmails.has(email.trim().toLowerCase()) ? 'ADMIN' : 'USER';
   }
 
-  updatePreferences(id: string, data: { interestedIn?: User['interestedIn']; allowPings?: boolean }): Promise<User> {
+  async updatePreferences(id: string, data: { interestedIn?: User['interestedIn']; allowPings?: boolean; nickname?: string }): Promise<User> {
+    // In a live room it would look as if the companion wrote it.
+    if (data.nickname && (await this.prisma.companion.count({ where: { name: { equals: data.nickname, mode: 'insensitive' } } }))) {
+      throw new AppError('VALIDATION_FAILED', 'nickname: That’s the name of a companion. Pick another one.', HttpStatus.UNPROCESSABLE_ENTITY);
+    }
     return this.prisma.user.update({ where: { id }, data });
   }
 
@@ -65,5 +70,7 @@ export function toMeDto(u: User) {
     ageConfirmed: u.ageConfirmedAt !== null,
     interestedIn: u.interestedIn,
     allowPings: u.allowPings,
+    tokens: u.tokens,
+    nickname: u.nickname,
   };
 }

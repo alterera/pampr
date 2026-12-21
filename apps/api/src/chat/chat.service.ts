@@ -6,7 +6,7 @@ import { AiCostsService, type CostMeter } from '../ai/ai-costs.service.js';
 import { AiService } from '../ai/ai.service.js';
 import { AppError, BusyError } from '../common/errors.js';
 import type { Env } from '../config/env.js';
-import { toCompanionProfile } from '../content/dto.js';
+import { cardInclude, toCompanionProfile } from '../content/dto.js';
 import type { ChatSession, Companion, CompanionMedia, Message } from '../generated/prisma/client.js';
 import type { toChatMediaView } from '../media/media.dto.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -71,7 +71,8 @@ export class ChatService {
   }
 
   async getChat(userId: string, companionId: string) {
-    const companion = await this.findCompanion(companionId);
+    const companion = await this.prisma.companion.findFirst({ where: { id: companionId, isActive: true }, include: cardInclude });
+    if (!companion) throw notFound();
     const session = await this.prisma.chatSession.findUnique({ where: { userId_companionId: { userId, companionId } } });
     const [history, allowance, freeMediaLeft] = await Promise.all([
       session ? this.page(userId, session.id) : { messages: [], hasMore: false },
@@ -251,10 +252,12 @@ export class ChatService {
 
   private async findCompanion(id: string) {
     const c = await this.prisma.companion.findFirst({ where: { id, isActive: true } });
-    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Companion not found.' });
+    if (!c) throw notFound();
     return c;
   }
 }
+
+const notFound = () => new NotFoundException({ code: 'NOT_FOUND', message: 'Companion not found.' });
 
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));

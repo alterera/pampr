@@ -20,7 +20,7 @@ export class CostsService {
   async settings(): Promise<CostSettings> {
     return this.prisma.billingSettings.findUniqueOrThrow({
       where: { id: 1 },
-      select: { freeDailyBudgetInr: true, messageCostInr: true, usdInr: true, gstPct: true, feePct: true },
+      select: { freeDailyBudgetInr: true, liveDailyBudgetInr: true, messageCostInr: true, usdInr: true, gstPct: true, feePct: true },
     });
   }
 
@@ -29,11 +29,19 @@ export class CostsService {
     for (const p of await this.prisma.subscriptionPlan.findMany()) {
       const needed = p.messages * next.messageCostInr;
       if (needed > p.aiBudgetInr) {
-        throw new AppError('BUDGET_TOO_LOW', `At that cost, the ${p.messages.toLocaleString('en-IN')} messages of the ${PLAN_LABELS[p.code as PlanCode]} plan need ₹${Math.ceil(needed)}, but it may use ₹${p.aiBudgetInr} of AI. Change the plan first.`, HttpStatus.UNPROCESSABLE_ENTITY);
+        throw new AppError(
+          'BUDGET_TOO_LOW',
+          `At that cost, the ${p.messages.toLocaleString('en-IN')} messages of the ${PLAN_LABELS[p.code as PlanCode]} plan need ₹${Math.ceil(needed)}, but it may use ₹${p.aiBudgetInr} of AI. Change the plan first.`,
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
       }
       const net = netInr(p.priceInr, next);
       if (p.aiBudgetInr > net) {
-        throw new AppError('BUDGET_TOO_HIGH', `With these numbers you would keep ₹${Math.floor(net)} of the ${PLAN_LABELS[p.code as PlanCode]} plan, but it may use ₹${p.aiBudgetInr} of AI. Lower that first.`, HttpStatus.UNPROCESSABLE_ENTITY);
+        throw new AppError(
+          'BUDGET_TOO_HIGH',
+          `With these numbers you would keep ₹${Math.floor(net)} of the ${PLAN_LABELS[p.code as PlanCode]} plan, but it may use ₹${p.aiBudgetInr} of AI. Lower that first.`,
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
       }
     }
     await this.prisma.billingSettings.update({ where: { id: 1 }, data: input });
@@ -53,7 +61,7 @@ export class CostsService {
         FROM "ai_costs" WHERE "createdAt" >= ${since} GROUP BY 1`,
       this.prisma.$queryRaw<{ day: string; inr: number; sales: number }[]>`
         SELECT to_char("createdAt" + interval '330 minutes', 'YYYY-MM-DD') AS day, (SUM("amountPaise") / 100.0)::float8 AS inr, COUNT(*)::int AS sales
-        FROM "payment_orders" WHERE "status" = 'PAID' AND "subscriptionId" IS NOT NULL AND "createdAt" >= ${since} GROUP BY 1`,
+        FROM "payment_orders" WHERE "status" = 'PAID' AND ("subscriptionId" IS NOT NULL OR "tokens" IS NOT NULL) AND "createdAt" >= ${since} GROUP BY 1`,
       this.prisma.aiCost.groupBy({ by: ['kind', 'paidBy'], where: { createdAt: { gte: since } }, _sum: { costMicros: true }, _count: true }),
       this.prisma.aiCost.groupBy({ by: ['userId'], where: { createdAt: { gte: since }, userId: { not: null } }, _sum: { costMicros: true }, orderBy: { _sum: { costMicros: 'desc' } }, take: 10 }),
       this.messageCost(new Date(now.getTime() - 7 * DAY_MS)),
@@ -62,7 +70,11 @@ export class CostsService {
     const ids = users.map((u) => u.userId!);
     const [people, paid] = await Promise.all([
       this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, email: true } }),
-      this.prisma.paymentOrder.groupBy({ by: ['userId'], where: { userId: { in: ids }, status: 'PAID', subscriptionId: { not: null }, createdAt: { gte: since } }, _sum: { amountPaise: true } }),
+      this.prisma.paymentOrder.groupBy({
+        by: ['userId'],
+        where: { userId: { in: ids }, status: 'PAID', OR: [{ subscriptionId: { not: null } }, { tokens: { not: null } }], createdAt: { gte: since } },
+        _sum: { amountPaise: true },
+      }),
     ]);
 
     const byDay = Array.from({ length: days }, (_, i) => {

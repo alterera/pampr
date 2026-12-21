@@ -19,8 +19,8 @@ export class OverviewService {
     // Today and the 29 days before it, as on the costs page.
     const month = new Date(startOfIstDay(now).getTime() - 29 * DAY_MS);
     const { user, message, subscription, paymentOrder, report, companionMedia } = this.prisma;
-    // Premium only: the old coin orders have no subscription.
-    const paid = { status: 'PAID' as const, subscriptionId: { not: null } };
+    // Premium and tokens. The old coin orders have neither.
+    const paid = { status: 'PAID' as const, OR: [{ subscriptionId: { not: null } }, { tokens: { not: null } }] };
     const [total, new7d, active7d, today, last7d, active, sales, payers, reports, mediaDrafts, spentInr, billing] = await Promise.all([
       user.count(),
       user.count({ where: { createdAt: { gte: week } } }),

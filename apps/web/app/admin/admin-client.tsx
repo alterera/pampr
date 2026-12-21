@@ -4,16 +4,21 @@ import type { AdminCompanion, AdminOverview } from '@pampr/contracts';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import { AiSettingsAdmin } from '@/components/admin/ai-settings';
+import { Clips } from '@/components/admin/clips';
 import { PromoCodes } from '@/components/admin/codes';
 import { CompanionPicker, Companions } from '@/components/admin/companions';
 import { Costs } from '@/components/admin/costs';
+import { HomePage } from '@/components/admin/home-page';
+import { LiveRooms } from '@/components/admin/live-rooms';
 import { MediaLibrary } from '@/components/admin/media-library';
 import { Members } from '@/components/admin/members';
 import { AdminNav } from '@/components/admin/nav';
 import { Overview } from '@/components/admin/overview';
+import { Packs } from '@/components/admin/packs';
 import { hrefOf, SECTIONS, type Place, type Section } from '@/components/admin/place';
 import { PlansAndLimits } from '@/components/admin/pricing';
 import { Reports } from '@/components/admin/reports';
+import { Series } from '@/components/admin/series';
 import { TestChat } from '@/components/admin/test-chat';
 import { errMsg, unsaved } from '@/components/admin/ui';
 import { Modal } from '@/components/modal';
@@ -25,8 +30,13 @@ const PAGE: Record<Section, { title: string; sub: string }> = {
   companions: { title: 'Companions', sub: 'Who they are and how they talk.' },
   media: { title: 'Photos and videos', sub: 'What each companion sends in chat, and what everyone sees on their profile.' },
   test: { title: 'Test chat', sub: 'Talk to a companion the way people do, or compare two models.' },
+  home: { title: 'Home page', sub: 'What people see first.' },
+  series: { title: 'Series', sub: 'Stories in short episodes. Shown under Shorts.' },
+  packs: { title: 'Private content', sub: 'Packs that Premium members open with tokens.' },
+  clips: { title: 'Discover clips', sub: 'Short videos everyone can swipe through.' },
+  live: { title: 'Live rooms', sub: 'A looping video with a public chat.' },
   costs: { title: 'Costs and profit', sub: 'What comes in, what AI costs, and what is left.' },
-  plans: { title: 'Plans and limits', sub: 'What Premium costs, and what everyone gets.' },
+  plans: { title: 'Plans and limits', sub: 'What Premium and tokens cost, and what everyone gets.' },
   codes: { title: 'Promo codes', sub: 'Discounts on one purchase. A bigger discount includes less.' },
   members: { title: 'Members', sub: 'Who has Premium, and who had it.' },
   reports: { title: 'Reports', sub: 'What people flagged.' },
@@ -97,7 +107,7 @@ export function Admin() {
 
       <main id="main" className="min-w-0 flex-1">
         <div key={`${section} ${who ?? ''}`} className="page-in mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 pb-16 pt-6 sm:px-8 lg:px-12 lg:pt-12">
-          {!(section === 'companions' && who) && <PageTitle sub={PAGE[section].sub}>{PAGE[section].title}</PageTitle>}
+          {!(who && (section === 'companions' || section === 'series' || section === 'packs')) && <PageTitle sub={PAGE[section].sub}>{PAGE[section].title}</PageTitle>}
           {error && <Notice>{error}</Notice>}
           {section === 'overview' && <Overview data={overview} companions={companions} go={go} />}
           {section === 'companions' && <Companions companions={companions} who={who} view={view} go={go} reload={load} />}
@@ -105,6 +115,11 @@ export function Admin() {
           {picksOne && companions && !selected && <Empty title="Who?">Pick a companion above.</Empty>}
           {section === 'media' && selected && <MediaLibrary companion={selected} onChanged={load} />}
           {section === 'test' && selected && <TestChat companion={selected} compare />}
+          {section === 'home' && <HomePage companions={companions} reload={load} />}
+          {section === 'series' && <Series companions={companions} who={who} go={go} />}
+          {section === 'packs' && <Packs companions={companions} who={who} go={go} />}
+          {section === 'clips' && <Clips companions={companions} />}
+          {section === 'live' && <LiveRooms companions={companions} />}
           {section === 'costs' && <Costs view={view} onView={(v) => go({ section, view: v })} />}
           {section === 'plans' && <PlansAndLimits />}
           {section === 'codes' && <PromoCodes />}

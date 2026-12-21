@@ -1,7 +1,7 @@
 'use client';
 
 import type { AdminOverview } from '@pampr/contracts';
-import { ArrowLeft, ChevronDown, Cpu, Flag, LayoutDashboard, Menu, PanelLeft, Users, Wallet, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Clapperboard, Cpu, Flag, LayoutDashboard, Menu, PanelLeft, Users, Wallet, X, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { hrefOf, type Section } from './place';
@@ -28,6 +28,17 @@ const GROUPS: Group[] = [
       { section: 'companions', label: 'Everyone' },
       { section: 'media', label: 'Photos and videos', count: (t) => t.mediaDrafts },
       { section: 'test', label: 'Test chat' },
+    ],
+  },
+  {
+    label: 'Content',
+    icon: Clapperboard,
+    items: [
+      { section: 'home', label: 'Home page' },
+      { section: 'series', label: 'Series' },
+      { section: 'packs', label: 'Private content' },
+      { section: 'clips', label: 'Discover clips' },
+      { section: 'live', label: 'Live rooms' },
     ],
   },
   {

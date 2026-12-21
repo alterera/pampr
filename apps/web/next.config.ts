@@ -14,9 +14,13 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  // Old links: Discover and Explore are now the home page.
+  // Discover lives at /clips: browsers still remember that /discover once led to Home for good.
   async redirects() {
-    return ['/discover', '/explore'].map((source) => ({ source, destination: '/', permanent: true }));
+    return [
+      { source: '/discover', destination: '/clips' },
+      { source: '/explore', destination: '/clips' },
+      { source: '/photos', destination: '/collection' },
+    ].map((r) => ({ ...r, permanent: false }));
   },
   allowedDevOrigins: ['192.168.0.100'],
 };

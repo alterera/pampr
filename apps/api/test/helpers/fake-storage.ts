@@ -18,6 +18,19 @@ export class FakeStorage {
     return path;
   }
 
+  async uploadUrl(path: string, contentType: string, size: number) {
+    this.objects.set(`private/${path}`, { bucket: 'private', size, body: Buffer.alloc(0), contentType }); // as if the browser had sent it
+    return { path, url: `https://fake.storage/put/${path}` };
+  }
+
+  async size(path: string) {
+    return this.objects.get(`private/${path}`)?.size ?? null;
+  }
+
+  async links(paths: string[]) {
+    return this.signedUrls(paths, 10_800);
+  }
+
   async signedUrl(path: string, ttl = this.signedUrlTtl) {
     if (this.failSigning) throw new Error('storage down');
     return `https://fake.storage/signed/${path}?token=t&expires=${ttl}`;

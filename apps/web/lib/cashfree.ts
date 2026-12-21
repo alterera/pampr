@@ -50,6 +50,8 @@ export async function openCashfreeCheckout(paymentSessionId: string, mode: Cashf
 export interface VerifyResult {
   paid: boolean;
   alreadyPaid: boolean;
+  /** Set when the order was for tokens. */
+  tokens?: number;
 }
 
 /** Asks our server to confirm with Cashfree; retries briefly because confirmation can lag a few seconds. */

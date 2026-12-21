@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { SUPPORT_EMAIL } from '@/lib/site';
+import { BUSINESS_NAME, SUPPORT_EMAIL } from '@/lib/site';
 import { Logo } from './ui';
 
 // A constant on purpose, so static pages don't depend on the day they were built.
@@ -65,7 +65,7 @@ export function SiteFooter() {
         </nav>
       </div>
       <div className="border-t border-rule">
-        <p className="shell py-6 text-sm leading-relaxed ">© {COPYRIGHT_YEAR} Pampr. Every companion is a fictional AI character and is written as an adult.</p>
+        <p className="shell py-6 text-sm leading-relaxed ">© {COPYRIGHT_YEAR} {BUSINESS_NAME}. Every companion is a fictional AI character and is written as an adult.</p>
       </div>
     </footer>
   );

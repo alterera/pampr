@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { api, ApiError, streamSse, type ApiOptions, type SseEvent } from '@/lib/api';
 import { authClient } from '@/lib/auth-client';
 import { PremiumSheet } from './premium/premium-sheet';
+import { TokenSheet } from './premium/token-shop';
 import { ReportDialog, type ReportTarget } from './report-dialog';
 
 /** The session as the API's httpOnly cookie says it is. */
@@ -25,6 +26,8 @@ interface AppCtx {
   toast: (message: string) => void;
   /** Offers Premium, with the reason on top. */
   openPremium: (reason?: string) => void;
+  /** Offers tokens. Only Premium members can buy them. */
+  openTokens: (reason?: string) => void;
   report: (target: ReportTarget) => void;
   /** Deals with an API error: opens Premium or the 18+ step when that's the answer, otherwise shows the message. */
   handleError: (e: unknown) => void;
@@ -46,6 +49,7 @@ export function Providers({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [message, setMessage] = useState<{ text: string; n: number } | null>(null);
   const [premium, setPremium] = useState<{ reason?: string } | null>(null);
+  const [tokens, setTokens] = useState<{ reason?: string } | null>(null);
   const [reporting, setReporting] = useState<ReportTarget | null>(null);
 
   const toast = useCallback((text: string) => setMessage((m) => ({ text, n: (m?.n ?? 0) + 1 })), []);
@@ -79,6 +83,7 @@ export function Providers({ children }: { children: ReactNode }) {
   const patchMe = useCallback((part: Partial<Me>) => setMe((m) => (m ? { ...m, ...part } : m)), []);
   const setAllowance = useCallback((messages: MessageAllowance) => patchMe({ messages }), [patchMe]);
   const openPremium = useCallback((reason?: string) => setPremium({ reason }), []);
+  const openTokens = useCallback((reason?: string) => setTokens({ reason }), []);
 
   const signOut = useCallback(async () => {
     const { error } = await authClient.signOut();
@@ -98,14 +103,15 @@ export function Providers({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<AppCtx>(
-    () => ({ status, me, refreshMe, patchMe, setAllowance, signOut, call: api, stream: streamSse, toast, openPremium, report: setReporting, handleError }),
-    [status, me, refreshMe, patchMe, setAllowance, signOut, toast, openPremium, handleError],
+    () => ({ status, me, refreshMe, patchMe, setAllowance, signOut, call: api, stream: streamSse, toast, openPremium, openTokens, report: setReporting, handleError }),
+    [status, me, refreshMe, patchMe, setAllowance, signOut, toast, openPremium, openTokens, handleError],
   );
 
   return (
     <Ctx.Provider value={value}>
       {children}
       {premium && <PremiumSheet reason={premium.reason} onClose={() => setPremium(null)} />}
+      {tokens && <TokenSheet reason={tokens.reason} onClose={() => setTokens(null)} />}
       {reporting && <ReportDialog target={reporting} onClose={() => setReporting(null)} />}
       {/* Always there, so screen readers notice when the text changes. */}
       <div role="status" className="pointer-events-none fixed inset-x-4 bottom-28 z-[70] flex justify-center md:bottom-8">

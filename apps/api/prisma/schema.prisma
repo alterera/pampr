@@ -58,6 +58,14 @@ enum PaymentStatus {
   FAILED
 }
 
+// Why a token balance changed.
+enum TokenReason {
+  PREMIUM // came with a Premium purchase
+  RECHARGE // bought on their own
+  PACK // spent on a private pack
+  ADMIN // given or taken by an admin
+}
+
 enum MessageRole {
   USER
   COMPANION
@@ -77,6 +85,10 @@ model User {
   allowPings     Boolean       @default(true) // companions may write first
   pingedAt       DateTime? // last time one did
   pingAnswered   Boolean       @default(true)
+  tokens         Int           @default(0) // CHECK (tokens >= 0) in migration SQL; every change is a TokenEntry
+  nickname       String? // shown in live rooms instead of the email
+  liveMutedUntil DateTime?
+  notifiedAt     DateTime      @default(now()) // notifications up to here have been seen
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -89,6 +101,10 @@ model User {
   reports       Report[]
   authSessions  AuthSession[]
   authAccounts  AuthAccount[]
+  tokenEntries  TokenEntry[]
+  packUnlocks   PackUnlock[]
+  episodeViews  EpisodeView[]
+  liveMessages  LiveMessage[]
 
   @@map("users")
 }
@@ -171,9 +187,14 @@ model Companion {
   maxTokens         Int      @default(400)
   llmModel          String? // chat model override; null = AiSettings.chatModel, then env LLM_MODEL
   isActive          Boolean  @default(true)
+  featuredRank      Int? // place on Home, lowest first; null = after the picked ones
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
+  packs        Pack[]
+  series       SeriesCast[]
+  clips        Clip[]
+  liveRoom     LiveRoom?
   chatSessions ChatSession[]
   categories   CompanionCategory[]
   media        CompanionMedia[]
@@ -211,34 +232,41 @@ model CompanionCategory {
 }
 
 model Report {
-  id          String    @id @default(uuid()) @db.Uuid
-  userId      String    @db.Uuid
-  companionId String    @db.Uuid
-  mediaId     String?   @db.Uuid
-  messageId   String?   @db.Uuid
-  reason      String // UNDERAGE | ILLEGAL | REAL_PERSON | HARMFUL | OTHER
-  details     String    @default("")
-  resolvedAt  DateTime?
-  createdAt   DateTime  @default(now())
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  companionId   String    @db.Uuid
+  mediaId       String?   @db.Uuid
+  messageId     String?   @db.Uuid
+  fileId        String?   @db.Uuid // something from a pack, an episode, a clip or a live room
+  liveMessageId String?   @db.Uuid
+  reason        String // UNDERAGE | ILLEGAL | REAL_PERSON | HARMFUL | OTHER
+  details       String    @default("")
+  resolvedAt    DateTime?
+  createdAt     DateTime  @default(now())
 
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  companion Companion @relation(fields: [companionId], references: [id], onDelete: Cascade)
-  media     CompanionMedia? @relation(fields: [mediaId], references: [id], onDelete: SetNull)
-  message   Message?  @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companion   Companion       @relation(fields: [companionId], references: [id], onDelete: Cascade)
+  media       CompanionMedia? @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  message     Message?        @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  file        MediaFile?      @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  liveMessage LiveMessage?    @relation(fields: [liveMessageId], references: [id], onDelete: SetNull)
 
   @@index([resolvedAt, createdAt])
   @@index([userId])
   @@index([companionId])
   @@index([mediaId])
   @@index([messageId])
+  @@index([fileId])
+  @@index([liveMessageId])
   @@map("reports")
 }
 
 model PaymentOrder {
   id                String        @id @default(uuid()) @db.Uuid
   userId            String        @db.Uuid
-  // Null only on old coin orders, kept as payment records.
+  // What it pays for: Premium or tokens. Both are null only on old coin orders, kept as payment records.
   subscriptionId    String?       @unique @db.Uuid
+  tokens            Int?
   provider          String        @default("cashfree")
   providerOrderId   String        @unique
   providerPaymentId String?       @unique
@@ -300,13 +328,15 @@ enum AiCostKind {
   VIDEO
   CAPTION
   TEST
+  LIVE // answers in a live room
 }
 
-// Whose budget a cost belongs to: the user's Premium, the shared free budget, or ours.
+// Whose budget a cost belongs to: the user's Premium, the shared free budget, the one for live rooms, or ours.
 enum AiCostPayer {
   PREMIUM
   FREE
   ADMIN
+  LIVE
 }
 
 // One row per AI call, also for calls that failed halfway. Limits and profit are worked out from these.
@@ -340,6 +370,7 @@ model BillingSettings {
   companionsWriteFirst Boolean  @default(true) // see chat/first-message.service.ts
   // Never shown to users (admin/costs.controller.ts):
   freeDailyBudgetInr   Float    @default(200) // AI cost of all free users together, per day
+  liveDailyBudgetInr   Float    @default(50) // AI cost of all live rooms together, per day
   messageCostInr       Float    @default(0.045) // what one message costs, memory included
   usdInr               Float    @default(90)
   gstPct               Float    @default(18)
@@ -415,6 +446,7 @@ model SubscriptionPlan {
   priceInr     Int // one-time price for the whole period
   badge        String?
   messages     Int // included in one purchase, to use on any day
+  tokens       Int // come with one purchase
   aiBudgetInr  Float // the most AI one purchase may use, in rupees
   isActive     Boolean @default(true)
   sortOrder    Int     @default(0)
@@ -436,6 +468,7 @@ model Subscription {
   firstChargeInr     Int // amount paid (promo applied)
   messages           Int // included from currentPeriodStart on; buying more adds to it
   aiBudgetInr        Float // AI this Premium may use from currentPeriodStart on; buying more adds to it
+  tokens             Int                @default(0) // given when this purchase was paid
   couponId           String?            @db.Uuid
   currentPeriodStart DateTime?
   currentPeriodEnd   DateTime?
@@ -494,4 +527,253 @@ model CouponRedemption {
   @@index([couponId, status])
   @@index([userId, couponId])
   @@map("coupon_redemptions")
+}
+
+// ---------- Tokens ----------
+
+// One row per change of users.tokens, never edited.
+model TokenEntry {
+  id        String      @id @default(uuid()) @db.Uuid
+  userId    String      @db.Uuid
+  amount    Int // plus = given, minus = spent
+  balance   Int // after this change
+  reason    TokenReason
+  note      String      @default("") // what they see next to it
+  key       String      @unique // the purchase or pack it belongs to, so nothing counts twice
+  createdAt DateTime    @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@map("token_entries")
+}
+
+// Extra tokens Premium members can buy. Edited in Admin.
+model TokenPack {
+  id        String  @id @default(uuid()) @db.Uuid
+  tokens    Int
+  priceInr  Int
+  isActive  Boolean @default(true)
+  sortOrder Int     @default(0)
+
+  @@map("token_packs")
+}
+
+// ---------- Home, private content, series, clips and live rooms ----------
+
+// A photo or video used by exactly one of the things below. The file is private; the app gets signed links.
+model MediaFile {
+  id         String    @id @default(uuid()) @db.Uuid
+  type       MediaType
+  path       String // private bucket
+  posterPath String? // still picture of a video, private bucket
+  blurUrl    String? // public bucket; all that shows of an unopened pack
+  seconds    Int?
+  readyAt    DateTime? // null while it is still uploading
+  createdAt  DateTime  @default(now())
+
+  banner      Banner?
+  packItem    PackItem?
+  seriesCover Series?
+  episode     Episode?
+  clip        Clip?
+  liveRoom    LiveRoom?
+  reports     Report[]
+
+  @@map("media_files")
+}
+
+// Big pictures at the top of Home.
+model Banner {
+  id        String    @id @default(uuid()) @db.Uuid
+  fileId    String    @unique @db.Uuid
+  title     String
+  text      String    @default("")
+  button    String
+  href      String // a page of the app, e.g. /shorts
+  sortOrder Int       @default(0)
+  isLive    Boolean   @default(false)
+  startsAt  DateTime?
+  endsAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  file MediaFile @relation(fields: [fileId], references: [id])
+
+  @@map("banners")
+}
+
+// Private content: one companion's photos and videos, opened with tokens. The first item is the cover.
+model Pack {
+  id          String    @id @default(uuid()) @db.Uuid
+  companionId String    @db.Uuid
+  title       String
+  description String    @default("")
+  priceTokens Int
+  sortOrder   Int       @default(0)
+  isLive      Boolean   @default(false)
+  publishedAt DateTime? // the first time it went live
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  companion Companion    @relation(fields: [companionId], references: [id], onDelete: Restrict)
+  items     PackItem[]
+  unlocks   PackUnlock[]
+  clips     Clip[]
+
+  @@index([companionId])
+  @@map("packs")
+}
+
+model PackItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  packId    String   @db.Uuid
+  fileId    String   @unique @db.Uuid
+  caption   String   @default("")
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  pack Pack      @relation(fields: [packId], references: [id], onDelete: Cascade)
+  file MediaFile @relation(fields: [fileId], references: [id])
+
+  @@index([packId])
+  @@map("pack_items")
+}
+
+// Theirs for good, also after Premium ends.
+model PackUnlock {
+  userId    String   @db.Uuid
+  packId    String   @db.Uuid
+  tokens    Int // what they paid
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pack Pack @relation(fields: [packId], references: [id], onDelete: Restrict)
+
+  @@id([userId, packId])
+  @@index([packId])
+  @@map("pack_unlocks")
+}
+
+// Each short is one episode of a series.
+model Series {
+  id          String   @id @default(uuid()) @db.Uuid
+  title       String
+  description String   @default("")
+  coverId     String   @unique @db.Uuid
+  sortOrder   Int      @default(0) // used for the top 10 until there are enough views
+  isLive      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  cover    MediaFile    @relation(fields: [coverId], references: [id])
+  cast     SeriesCast[]
+  episodes Episode[]
+  clips    Clip[]
+
+  @@map("series")
+}
+
+model SeriesCast {
+  seriesId    String @db.Uuid
+  companionId String @db.Uuid
+
+  series    Series    @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  companion Companion @relation(fields: [companionId], references: [id], onDelete: Cascade)
+
+  @@id([seriesId, companionId])
+  @@index([companionId])
+  @@map("series_cast")
+}
+
+model Episode {
+  id          String    @id @default(uuid()) @db.Uuid
+  seriesId    String    @db.Uuid
+  fileId      String    @unique @db.Uuid
+  title       String    @default("")
+  sortOrder   Int       @default(0)
+  isLive      Boolean   @default(false)
+  publishedAt DateTime? // the first time it went live
+  createdAt   DateTime  @default(now())
+
+  series Series        @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  file   MediaFile     @relation(fields: [fileId], references: [id])
+  views  EpisodeView[]
+
+  @@index([seriesId, sortOrder])
+  @@map("episodes")
+}
+
+// One per person and episode, so nobody can push a series up alone.
+model EpisodeView {
+  userId    String   @db.Uuid
+  episodeId String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  episode Episode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, episodeId])
+  @@index([episodeId, createdAt])
+  @@map("episode_views")
+}
+
+// Short videos on Discover. The button opens the series, the pack, or (neither set) the chat.
+model Clip {
+  id          String   @id @default(uuid()) @db.Uuid
+  companionId String   @db.Uuid
+  fileId      String   @unique @db.Uuid
+  caption     String   @default("")
+  seriesId    String?  @db.Uuid
+  packId      String?  @db.Uuid
+  sortOrder   Int      @default(0)
+  isLive      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  companion Companion @relation(fields: [companionId], references: [id], onDelete: Cascade)
+  file      MediaFile @relation(fields: [fileId], references: [id])
+  series    Series?   @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  pack      Pack?     @relation(fields: [packId], references: [id], onDelete: SetNull)
+
+  @@index([companionId])
+  @@index([seriesId])
+  @@index([packId])
+  @@map("clips")
+}
+
+// One per companion. On when switched on, or between the two hours (minutes after midnight, India time).
+model LiveRoom {
+  id          String   @id @default(uuid()) @db.Uuid
+  companionId String   @unique @db.Uuid
+  fileId      String   @unique @db.Uuid // recorded, plays in a loop
+  title       String
+  isOn        Boolean  @default(false)
+  fromMinute  Int?
+  toMinute    Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  companion Companion     @relation(fields: [companionId], references: [id], onDelete: Cascade)
+  file      MediaFile     @relation(fields: [fileId], references: [id])
+  messages  LiveMessage[]
+
+  @@map("live_rooms")
+}
+
+model LiveMessage {
+  id        String    @id @default(uuid()) @db.Uuid
+  roomId    String    @db.Uuid
+  userId    String?   @db.Uuid // null = the companion
+  name      String // the nickname at the time
+  content   String
+  deletedAt DateTime? // taken down by an admin
+  createdAt DateTime  @default(now())
+
+  room    LiveRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user    User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reports Report[]
+
+  @@index([roomId, createdAt])
+  @@index([userId])
+  @@map("live_messages")
 }

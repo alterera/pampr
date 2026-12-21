@@ -4,6 +4,7 @@ import type { LimitSettings } from '@pampr/contracts';
 import { Minus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Checkout } from '@/components/premium/checkout';
+import { TokenPage } from '@/components/premium/token-shop';
 import { useApp } from '@/components/providers';
 import { PageTitle } from '@/components/ui';
 import { comparison, formatDate } from '@/lib/plans';
@@ -12,7 +13,9 @@ export function Premium() {
   const { me, call } = useApp();
   const [limits, setLimits] = useState<LimitSettings | null>(null);
   useEffect(() => {
-    call<LimitSettings>('/subscriptions/limits').then(setLimits).catch(() => undefined);
+    call<LimitSettings>('/subscriptions/limits')
+      .then(setLimits)
+      .catch(() => undefined);
   }, [call]);
 
   return (
@@ -20,7 +23,7 @@ export function Premium() {
       {me?.premium ? (
         <PageTitle sub={`Your Premium runs until ${formatDate(me.premium.until)}, and then stops by itself. Add more time whenever you like.`}>You’re Premium</PageTitle>
       ) : (
-        <PageTitle sub="Unlimited chat*, nothing blurred, and they remember you. Pay once, for as long as you want it.">Don’t stop at hello</PageTitle>
+        <PageTitle sub="Unlimited chat*, every photo they send you, every episode, and tokens for private content. Pay once, for as long as you want it.">Don’t stop at hello</PageTitle>
       )}
       <div className="grid gap-12 lg:grid-cols-[1fr_24rem] lg:items-start lg:gap-16">
         <div className="lg:order-2">
@@ -65,6 +68,7 @@ export function Premium() {
           )}
         </section>
       </div>
+      <TokenPage />
     </div>
   );
 }
